@@ -1,5 +1,6 @@
 import 'server-only'
 import { createServerSupabase } from '@/lib/supabase'
+import type { DrawWinner, PublicDraw } from '@/lib/types'
 
 export type EventRow = {
   id: string
@@ -59,6 +60,54 @@ export async function getEventBySlug(slug: string): Promise<EventRow | null> {
   const { data, error } = await supabase.from('events').select('*').eq('slug', slug).maybeSingle()
   if (error) throw new Error(error.message)
   return (data as EventRow | null) ?? null
+}
+
+export async function getPublicWinners(eventId: string): Promise<PublicDraw[]> {
+  const supabase = createServerSupabase()
+  const { data: draws, error: drawsError } = await supabase
+    .from('draws')
+    .select('id, draw_number')
+    .eq('event_id', eventId)
+    .not('revealed_at', 'is', null)
+    .order('draw_number', { ascending: true })
+  if (drawsError) throw new Error(drawsError.message)
+
+  const drawRows = (draws ?? []) as { id: string; draw_number: number }[]
+  if (drawRows.length === 0) return []
+
+  const { data: winnerRows, error: winnersError } = await supabase
+    .from('winners')
+    .select('draw_id, position, participant_id')
+    .in(
+      'draw_id',
+      drawRows.map((d) => d.id),
+    )
+    .order('position', { ascending: true })
+  if (winnersError) throw new Error(winnersError.message)
+
+  const participantIds = [...new Set((winnerRows ?? []).map((w) => w.participant_id))]
+  const { data: participantRows, error: participantsError } = await supabase
+    .from('participants')
+    .select('id, nrp, name')
+    .in('id', participantIds)
+  if (participantsError) throw new Error(participantsError.message)
+
+  const participantById = new Map<string, { nrp: string; name: string }>()
+  for (const p of participantRows ?? []) participantById.set(p.id, { nrp: p.nrp, name: p.name })
+
+  const winnersByDraw = new Map<string, DrawWinner[]>()
+  for (const w of winnerRows ?? []) {
+    const participant = participantById.get(w.participant_id)
+    if (!participant) continue
+    const list = winnersByDraw.get(w.draw_id) ?? []
+    list.push({ position: w.position, nrp: participant.nrp, name: participant.name })
+    winnersByDraw.set(w.draw_id, list)
+  }
+
+  return drawRows.map((draw) => ({
+    drawNumber: draw.draw_number,
+    winners: (winnersByDraw.get(draw.id) ?? []).sort((a, b) => a.position - b.position),
+  }))
 }
 
 export async function getEventStats(eventId: string): Promise<EventStats> {

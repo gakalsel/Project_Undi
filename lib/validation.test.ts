@@ -4,6 +4,7 @@ import {
   makeSlug,
   normalizeName,
   normalizeNrp,
+  sanitizeSearchQuery,
   slugify,
   validateCheckInInput,
   validateEventInput,
@@ -116,6 +117,18 @@ describe('isUuid', () => {
     expect(isUuid('bukan-uuid')).toBe(false)
     expect(isUuid('')).toBe(false)
     expect(isUuid('6c2e8e89-9207-4b9f-8602-6c7658e6ba7')).toBe(false)
+  })
+})
+
+describe('sanitizeSearchQuery', () => {
+  it('membuang karakter yang merusak filter PostgREST dan merapikan spasi', () => {
+    expect(sanitizeSearchQuery('  Budi, (S.)%_*  ')).toBe('Budi S.')
+    expect(sanitizeSearchQuery('a\\b')).toBe('a b')
+    expect(sanitizeSearchQuery('   ')).toBe('')
+  })
+
+  it('membatasi panjang maksimal 50 karakter', () => {
+    expect(sanitizeSearchQuery('x'.repeat(80)).length).toBe(50)
   })
 })
 

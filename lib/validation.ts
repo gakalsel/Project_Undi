@@ -87,6 +87,16 @@ export function slugify(text: string): string {
     .replace(/-+$/g, '')
 }
 
+export const SEARCH_QUERY_MAX = 50
+
+export function sanitizeSearchQuery(raw: string): string {
+  return raw
+    .replace(/[%_*(),\\"]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, SEARCH_QUERY_MAX)
+}
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function isUuid(value: string): boolean {

@@ -12,16 +12,26 @@ import { getEventById, getEventStats, listDraws, listParticipants } from '@/lib/
 import { getAppUrl } from '@/lib/url'
 import { isUuid } from '@/lib/validation'
 
-export default async function EventDashboardPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+export default async function EventDashboardPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ q?: string; page?: string }>
+}) {
+  const [{ id }, query] = await Promise.all([params, searchParams])
   if (!isUuid(id)) notFound()
 
+  const search = typeof query.q === 'string' ? query.q.slice(0, 100) : ''
+  const parsedPage = typeof query.page === 'string' ? Number.parseInt(query.page, 10) : 1
+  const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1
+
   // Semua query awal dijalankan paralel supaya dashboard cepat tampil.
-  const [event, stats, appUrl, participants, draws] = await Promise.all([
+  const [event, stats, appUrl, participantPage, draws] = await Promise.all([
     getEventById(id),
     getEventStats(id),
     getAppUrl(),
-    listParticipants(id),
+    listParticipants(id, { page, search }),
     listDraws(id),
   ])
   if (!event) notFound()
@@ -148,9 +158,9 @@ export default async function EventDashboardPage({ params }: { params: Promise<{
         )}
       </section>
 
-      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+      <section id="peserta" className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
         <h2 className="mb-4 text-lg font-semibold text-amber-300">Daftar Peserta</h2>
-        <ParticipantsTable participants={participants} />
+        <ParticipantsTable eventId={event.id} page={participantPage} search={search} />
       </section>
     </div>
   )

@@ -24,7 +24,9 @@ Web undian untuk event tahun baru: panitia membuat event, peserta absen lewat sc
 ## Setup Supabase
 
 1. Buat project di [supabase.com](https://supabase.com) (atau pakai yang sudah ada).
-2. Buka **SQL Editor**, tempel seluruh isi `supabase/migrations/0001_init.sql`, lalu jalankan.
+2. Buka **SQL Editor**, jalankan file migrasi di `supabase/migrations/` **berurutan**:
+   - `0001_init.sql` (skema tabel + fungsi undian `perform_draw` / `undo_last_draw`)
+   - `0002_scale_checkin.sql` (fungsi `check_in` untuk absen atomik satu round-trip)
 3. Buka **Project Settings → API**, catat:
    - **Project URL** → `NEXT_PUBLIC_SUPABASE_URL`
    - **service_role** secret key → `SUPABASE_SERVICE_ROLE_KEY` (jangan pernah dibagikan/diekspos ke browser)
@@ -63,6 +65,7 @@ Buka `http://localhost:3000/admin` untuk masuk sebagai admin.
 | `npm run typecheck` | Cek TypeScript (`tsc --noEmit`) |
 | `npm run test` | Unit & component test (Vitest; termasuk uji SQL dengan PGlite, tanpa database eksternal) |
 | `npm run test:db` | Selftest integrasi terhadap Supabase asli (butuh `.env.local` berisi URL + service_role key, setelah migrasi dijalankan) |
+| `npm run loadtest -- 7000 100` | Uji beban check-in ke Supabase asli: 7000 check-in dengan 100 pekerja paralel, cetak throughput & latensi, lalu bersihkan event uji |
 
 ## Deploy ke Vercel
 
@@ -83,6 +86,14 @@ Buka `http://localhost:3000/admin` untuk masuk sebagai admin.
 7. **Tandai sudah ditampilkan**: gacha yang belum selesai ditampilkan (mis. tab tertutup di tengah animasi) berstatus "Belum ditampilkan" dan bisa ditandai manual agar muncul di halaman publik.
 8. **Tutup absen**: tombol "Tutup Absen" menolak absen baru; "Buka Absen" mengaktifkannya lagi.
 9. Peserta bisa melihat daftar pemenang di tab **Pemenang** pada `/e/<slug>` (hanya gacha yang sudah ditampilkan).
+
+## Skalabilitas untuk Ribuan Peserta Serentak (mis. 7000)
+
+- **Halaman publik `/e/[slug]` di-cache ISR 30 detik di CDN** — ribuan scan QR bersamaan dilayani HTML statis tanpa menyentuh server/database. Perubahan yang terlihat peserta (buka/tutup absen, pemenang ditampilkan, undo) langsung meng-invalidate cache lewat `revalidatePath('/e/<slug>')` dari aksi admin. Absen baru tidak meng-invalidate halaman (daftar pemenang tidak berubah).
+- **Check-in = satu round-trip database** lewat RPC `check_in(slug, nrp, nama)` (migrasi `0002_scale_checkin.sql`): cek event ada, cek absen dibuka, insert peserta, dan deteksi NRP duplikat dijalankan atomik di Postgres (`for share` menahan toggle admin sesaat, tanpa saling memblokir antar check-in).
+- **Form absen retry otomatis** (maks 3 percobaan, backoff 400 ms lalu 800 ms + jitter) untuk error jaringan/server sibuk; input & tombol terkunci selama memproses sehingga tidak ada kiriman ganda.
+- **Dashboard admin hemat**: daftar peserta dipaginasi 50/halaman + pencarian NRP/nama (tidak menarik seluruh peserta; PostgREST membatasi 1000 baris per query), jumlah peserta/pemenang memakai `count: exact`, dan query awal dashboard berjalan paralel.
+- **Saran operasional**: samakan region **Vercel Functions** (Project Settings → Functions → Region) dengan region project Supabase (Supabase → Project Settings → General → Region) untuk menekan latensi; buka halaman QR sekali sebelum acara agar cache ISR sudah hangat; uji beban dengan `npm run loadtest -- 7000 100`.
 
 ## Catatan Keamanan
 

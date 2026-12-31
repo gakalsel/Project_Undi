@@ -1,6 +1,7 @@
 import 'server-only'
 import { createServerSupabase } from '@/lib/supabase'
 import type { DrawWinner, PublicDraw } from '@/lib/types'
+import { sanitizeSearchQuery } from '@/lib/validation'
 
 export type EventRow = {
   id: string
@@ -29,29 +30,26 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export async function listEvents(): Promise<EventWithCounts[]> {
   const supabase = createServerSupabase()
-  const [eventsRes, participantsRes, winnersRes] = await Promise.all([
-    supabase.from('events').select('*').order('created_at', { ascending: false }),
-    supabase.from('participants').select('event_id'),
-    supabase.from('winners').select('event_id'),
-  ])
-  if (eventsRes.error) throw new Error(eventsRes.error.message)
-  if (participantsRes.error) throw new Error(participantsRes.error.message)
-  if (winnersRes.error) throw new Error(winnersRes.error.message)
+  const { data, error } = await supabase.from('events').select('*').order('created_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  const events = (data ?? []) as EventRow[]
 
-  const participantCounts = new Map<string, number>()
-  for (const row of participantsRes.data ?? []) {
-    participantCounts.set(row.event_id, (participantCounts.get(row.event_id) ?? 0) + 1)
-  }
-  const winnerCounts = new Map<string, number>()
-  for (const row of winnersRes.data ?? []) {
-    winnerCounts.set(row.event_id, (winnerCounts.get(row.event_id) ?? 0) + 1)
-  }
-
-  return ((eventsRes.data ?? []) as EventRow[]).map((event) => ({
-    ...event,
-    participantCount: participantCounts.get(event.id) ?? 0,
-    winnerCount: winnerCounts.get(event.id) ?? 0,
-  }))
+  // Hitung per event memakai count exact (tidak terpotong batas 1000 baris PostgREST).
+  return Promise.all(
+    events.map(async (event) => {
+      const [participantsRes, winnersRes] = await Promise.all([
+        supabase.from('participants').select('*', { count: 'exact', head: true }).eq('event_id', event.id),
+        supabase.from('winners').select('*', { count: 'exact', head: true }).eq('event_id', event.id),
+      ])
+      if (participantsRes.error) throw new Error(participantsRes.error.message)
+      if (winnersRes.error) throw new Error(winnersRes.error.message)
+      return {
+        ...event,
+        participantCount: participantsRes.count ?? 0,
+        winnerCount: winnersRes.count ?? 0,
+      }
+    }),
+  )
 }
 
 export async function getEventById(id: string): Promise<EventRow | null> {
@@ -177,32 +175,72 @@ export async function listDraws(eventId: string): Promise<AdminDraw[]> {
   }))
 }
 
-export async function listParticipants(eventId: string): Promise<ParticipantRow[]> {
+export const PARTICIPANTS_PAGE_SIZE = 50
+
+export type ParticipantPage = {
+  rows: ParticipantRow[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+/**
+ * Daftar peserta untuk dashboard admin: dipaginasi (50/halaman) dan bisa dicari
+ * berdasarkan NRP/nama, supaya event dengan ribuan peserta tidak menarik semua
+ * baris sekaligus (PostgREST juga membatasi 1000 baris per query).
+ */
+export async function listParticipants(
+  eventId: string,
+  options: { page?: number; search?: string } = {},
+): Promise<ParticipantPage> {
   const supabase = createServerSupabase()
-  const [participantsRes, winnersRes] = await Promise.all([
-    supabase
-      .from('participants')
-      .select('id, nrp, name, created_at')
-      .eq('event_id', eventId)
-      .order('created_at', { ascending: true }),
-    supabase.from('winners').select('participant_id, draws(draw_number)').eq('event_id', eventId),
-  ])
-  if (participantsRes.error) throw new Error(participantsRes.error.message)
-  if (winnersRes.error) throw new Error(winnersRes.error.message)
+  const page =
+    Number.isInteger(options.page) && (options.page ?? 0) > 0 ? (options.page as number) : 1
+  const search = sanitizeSearchQuery(options.search ?? '')
+  const from = (page - 1) * PARTICIPANTS_PAGE_SIZE
+  const to = from + PARTICIPANTS_PAGE_SIZE - 1
+
+  let query = supabase
+    .from('participants')
+    .select('id, nrp, name, created_at', { count: 'exact' })
+    .eq('event_id', eventId)
+  if (search) query = query.or(`nrp.ilike.%${search}%,name.ilike.%${search}%`)
+
+  const { data, count, error } = await query
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+    .range(from, to)
+  if (error) throw new Error(error.message)
+
+  const partRows = (data ?? []) as { id: string; nrp: string; name: string; created_at: string }[]
+  const total = count ?? 0
+  const ids = partRows.map((p) => p.id)
 
   const wonBy = new Map<string, number>()
-  for (const row of winnersRes.data ?? []) {
-    const draw = Array.isArray(row.draws) ? row.draws[0] : row.draws
-    if (draw) wonBy.set(row.participant_id, draw.draw_number)
+  if (ids.length > 0) {
+    const { data: winnerRows, error: winnersError } = await supabase
+      .from('winners')
+      .select('participant_id, draws(draw_number)')
+      .in('participant_id', ids)
+    if (winnersError) throw new Error(winnersError.message)
+    for (const row of winnerRows ?? []) {
+      const draw = Array.isArray(row.draws) ? row.draws[0] : row.draws
+      if (draw) wonBy.set(row.participant_id, draw.draw_number)
+    }
   }
 
-  return ((participantsRes.data ?? []) as { id: string; nrp: string; name: string; created_at: string }[]).map((p) => ({
-    id: p.id,
-    nrp: p.nrp,
-    name: p.name,
-    createdAt: p.created_at,
-    wonDrawNumber: wonBy.get(p.id) ?? null,
-  }))
+  return {
+    rows: partRows.map((p) => ({
+      id: p.id,
+      nrp: p.nrp,
+      name: p.name,
+      createdAt: p.created_at,
+      wonDrawNumber: wonBy.get(p.id) ?? null,
+    })),
+    total,
+    page,
+    pageSize: PARTICIPANTS_PAGE_SIZE,
+  }
 }
 
 export async function getEventStats(eventId: string): Promise<EventStats> {

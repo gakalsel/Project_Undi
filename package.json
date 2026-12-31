@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:db": "node --env-file=.env.local scripts/db-selftest.mjs"
+    "test:db": "node --env-file=.env.local scripts/db-selftest.mjs",
+    "loadtest": "node --env-file=.env.local scripts/loadtest-checkin.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

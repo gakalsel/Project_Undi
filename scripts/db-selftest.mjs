@@ -151,6 +151,35 @@ try {
   const { error: hErr } = await db.rpc('undo_last_draw', { p_event_id: eventId })
   check('h. undo tanpa draw: NO_DRAW_TO_UNDO', Boolean(hErr) && hErr.message.includes('NO_DRAW_TO_UNDO'))
 
+  // j. check_in (RPC satu round-trip) — pakai event terpisah agar hitungan event utama tidak terganggu
+  const { data: ev3, error: ev3Err } = await db
+    .from('events')
+    .insert({ name: 'Selftest Checkin', event_date: '2026-12-31', slug: `selftest3-${suffix}` })
+    .select('id, slug')
+    .single()
+  if (ev3Err) throw ev3Err
+  createdEventIds.push(ev3.id)
+
+  const checkIn = async (slug, nrp, name) => {
+    const { data, error } = await db.rpc('check_in', { p_slug: slug, p_nrp: nrp, p_name: name })
+    return { data, error }
+  }
+  const ciOk = await checkIn(ev3.slug, 'C-01', 'Budi')
+  const ciDup = await checkIn(ev3.slug, 'C-01', 'Budi Lain')
+  await db.from('events').update({ checkin_open: false }).eq('id', ev3.id)
+  const ciClosed = await checkIn(ev3.slug, 'C-02', 'Siti')
+  const ciMissing = await checkIn('slug-tidak-ada-di-selftest', 'C-03', 'Andi')
+  const { count: ciCount, error: ciCountErr } = await db
+    .from('participants')
+    .select('*', { count: 'exact', head: true })
+    .eq('event_id', ev3.id)
+  check('j. check_in: ok, duplicate, closed, event_not_found, hanya 1 peserta tersimpan', !ciCountErr &&
+    !ciOk.error && ciOk.data === 'ok' &&
+    !ciDup.error && ciDup.data === 'duplicate' &&
+    !ciClosed.error && ciClosed.data === 'closed' &&
+    !ciMissing.error && ciMissing.data === 'event_not_found' &&
+    ciCount === 1)
+
   // i (cleanup di finally di bawah)
 } catch (err) {
   failed++

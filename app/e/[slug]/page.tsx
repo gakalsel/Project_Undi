@@ -4,7 +4,17 @@ import { EventTabs } from '@/components/EventTabs'
 import { formatEventDate } from '@/lib/format'
 import { getEventBySlug, getPublicWinners } from '@/lib/queries'
 
-export const dynamic = 'force-dynamic'
+// Halaman publik di-cache ISR (CDN) supaya ribuan scan QR serentak tidak
+// membebani server/database. Perubahan penting (buka/tutup absen, pemenang
+// ditampilkan, undo) memanggil revalidatePath('/e/<slug>') dari aksi admin.
+export const revalidate = 30
+
+// generateStaticParams wajib ada agar dynamic route memakai ISR; array kosong
+// berarti tidak ada halaman yang di-prerender saat build — halaman dibuat saat
+// pertama diminta lalu di-cache (dynamicParams default true).
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return []
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params

@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 
-const migrationPath = path.join(process.cwd(), 'supabase', 'migrations', '0001_init.sql')
+const migrationsDir = path.join(process.cwd(), 'supabase', 'migrations')
+
+function loadMigrations(): string {
+  return readdirSync(migrationsDir)
+    .filter((file) => file.endsWith('.sql'))
+    .sort()
+    .map((file) => readFileSync(path.join(migrationsDir, file), 'utf8'))
+    .join('\n')
+}
 
 type DrawRow = {
   draw_id: string
@@ -58,7 +66,7 @@ beforeEach(async () => {
     create role authenticated nologin;
     create role service_role nologin bypassrls;
   `)
-  await db.exec(readFileSync(migrationPath, 'utf8'))
+  await db.exec(loadMigrations())
 })
 
 afterEach(async () => {
@@ -182,6 +190,38 @@ describe('undo_last_draw', () => {
     const eventId = await createEvent()
     await expect(db.query(`select undo_last_draw($1)`, [eventId])).rejects.toThrow(/NO_DRAW_TO_UNDO/)
     await expect(db.query(`select undo_last_draw($1)`, [randomUUID()])).rejects.toThrow(/EVENT_NOT_FOUND/)
+  })
+})
+
+describe('check_in', () => {
+  it('menyisipkan peserta dan mengembalikan ok, duplikat dikembalikan duplicate', async () => {
+    const eventId = await createEvent('satu')
+    const call = async (slug: string, nrp: string, name: string) => {
+      const res = await db.query<{ check_in: string }>(`select check_in($1, $2, $3)`, [slug, nrp, name])
+      return res.rows[0].check_in
+    }
+    expect(await call('satu', 'A12-B', 'Budi Santoso')).toBe('ok')
+    expect(await call('satu', 'A12-B', 'Budi Lagi')).toBe('duplicate')
+    expect(await count(`select count(*)::int as n from participants where event_id = $1`, [eventId])).toBe(1)
+    const row = await db.query<{ nrp: string; name: string }>(`select nrp, name from participants where event_id = $1`, [eventId])
+    expect(row.rows[0]).toEqual({ nrp: 'A12-B', name: 'Budi Santoso' })
+  })
+
+  it('mengembalikan event_not_found untuk slug tak dikenal dan closed saat absen ditutup', async () => {
+    const eventId = await createEvent('tutup')
+    await db.query(`update events set checkin_open = false where id = $1`, [eventId])
+    const call = async (slug: string) => {
+      const res = await db.query<{ check_in: string }>(`select check_in($1, 'X-01', 'Budi')`, [slug])
+      return res.rows[0].check_in
+    }
+    expect(await call('tutup')).toBe('closed')
+    expect(await call('tidak-ada')).toBe('event_not_found')
+    expect(await count(`select count(*)::int as n from participants where event_id = $1`, [eventId])).toBe(0)
+  })
+
+  it('meneruskan error constraint untuk input tidak valid (validasi utama di aplikasi)', async () => {
+    await createEvent('invalid')
+    await expect(db.query(`select check_in('invalid', 'ab', 'Budi')`)).rejects.toThrow(/check constraint/i)
   })
 })
 

@@ -97,6 +97,8 @@ create table draws (
   event_id uuid not null references events(id) on delete cascade,
   draw_number int not null,
   winner_count int not null check (winner_count > 0),
+  request_id uuid not null unique,   -- idempotensi: token dari client per percobaan gacha
+  revealed_at timestamptz,           -- null = belum ditampilkan di garapon (belum tampil ke publik)
   created_at timestamptz not null default now(),
   unique (event_id, draw_number)
 );
@@ -122,19 +124,22 @@ alter table winners enable row level security;
 
 ### 5.2 Fungsi SQL Atomik
 
-`perform_draw(p_event_id uuid, p_count int)` — `security definer`:
+`perform_draw(p_event_id uuid, p_count int, p_request_id uuid)` — `security definer`:
 
 1. Validasi `p_count` (1..1000), kunci baris event (`for update`) → gacha untuk event yang sama antre, tidak bisa balapan.
-2. Hitung sisa peserta yang belum pernah menang; jika `p_count > sisa` → `raise exception 'NOT_ENOUGH_PARTICIPANTS'` (tidak ada data yang ditulis).
-3. `draw_number = max(draw_number) + 1` untuk event tsb; insert ke `draws`.
-4. Insert `p_count` peserta acak yang belum menang ke `winners`, `position` = 1..N sesuai urutan acak (`row_number() over (order by random())`).
-5. Return tabel: `draw_id, draw_number, position, participant_id, nrp, name` urut `position`.
+2. **Idempotensi**: jika sudah ada draw dengan `request_id = p_request_id` → langsung return pemenang draw itu (retry setelah koneksi putus tidak membuat draw baru dan tidak menghabiskan kolam lagi).
+3. Hitung sisa peserta yang belum pernah menang; jika `p_count > sisa` → `raise exception 'NOT_ENOUGH_PARTICIPANTS'` (tidak ada data yang ditulis).
+4. `draw_number = max(draw_number) + 1` untuk event tsb; insert ke `draws` (`request_id` diisi, `revealed_at` = null).
+5. Insert `p_count` peserta acak yang belum menang ke `winners`, `position` = 1..N sesuai urutan acak (`row_number() over (order by random())`).
+6. Return tabel: `draw_id, draw_number, position, participant_id, nrp, name` urut `position`.
+
+`mark_draw_revealed(draw_id)` — bukan fungsi SQL terpisah; server action admin meng-update `draws.revealed_at = now()` hanya jika masih null (draw yang sudah dihapus/undo → 0 baris ter-update, bukan error).
 
 `undo_last_draw(p_event_id uuid)`:
 
 1. Kunci baris event.
 2. Ambil draw dengan `draw_number` terbesar; jika tidak ada → `'NO_DRAW_TO_UNDO'`.
-3. Hapus draw tsb → `winners` ikut terhapus (cascade) → peserta kembali ke kolam. Return `draw_number` yang dihapus.
+3. Hapus draw tsb → `winners` ikut terhapus (cascade) → peserta kembali ke kolam. Return `draw_number` yang dihapus. Boleh dilakukan kapan saja, termasuk untuk draw yang belum `revealed_at`-nya terisi.
 
 Hak eksekusi: `revoke execute ... from public, anon, authenticated; grant execute ... to service_role;`.
 
@@ -178,7 +183,7 @@ NEXT_PUBLIC_APP_URL=https://<domain-vercel>
   - NRP sudah terdaftar → pesan "NRP <nrp> sudah absen di event ini."
   - Absen ditutup (`checkin_open = false`) → "Absen untuk event ini sudah ditutup."
   - NRP dinormalisasi: `trim` + huruf besar. Validasi: NRP 3–30 karakter alfanumerik/tanda hubung; Nama 1–100 karakter.
-- Tab **Pemenang**: daftar per gacha ("Gacha #1 · 10 pemenang") berisi `#urutan · NRP · Nama`. Kosong → "Belum ada pemenang."
+- Tab **Pemenang**: daftar per gacha ("Gacha #1 · 10 pemenang") berisi `#urutan · NRP · Nama`, **hanya draw dengan `revealed_at` terisi** (anti-spoiler: pemenang baru muncul setelah garapon selesai membuka semua bola). Kosong → "Belum ada pemenang."
 
 **Dashboard event `/admin/events/[id]`**
 
@@ -186,7 +191,7 @@ NEXT_PUBLIC_APP_URL=https://<domain-vercel>
 - **QR**: gambar QR ke `NEXT_PUBLIC_APP_URL + /e/<slug>` (fallback: origin request), URL yang bisa dicopy, link "Poster A4".
 - **Statistik**: jumlah peserta, jumlah pemenang, sisa di kolam.
 - **Panel gacha**: input angka "Jumlah pemenang" (min 1, max sisa), tombol **"Mulai Undian"** — nonaktif jika sisa 0 atau jumlah tidak valid, dengan pesan sisa peserta. Membuka `GaraponModal`.
-- **Riwayat gacha**: kartu per gacha (nomor, waktu, jumlah, daftar pemenang berurutan). Gacha terakhir punya tombol **"Batalkan gacha terakhir"** dengan dialog konfirmasi.
+- **Riwayat gacha**: kartu per gacha (nomor, waktu, jumlah, daftar pemenang berurutan). Gacha yang belum ditampilkan (`revealed_at` null, mis. tab ditutup di tengah animasi) diberi badge **"Belum ditampilkan"** + tombol **"Tandai sudah ditampilkan"**. Gacha terakhir punya tombol **"Batalkan gacha terakhir"** dengan dialog konfirmasi.
 - **Tabel peserta**: NRP, Nama, waktu absen, status (Peserta / Pemenang Gacha #x). Tombol **Hapus** hanya untuk yang belum menang, dengan konfirmasi.
 
 ### 5.5 Garapon — State Machine (`GaraponModal`, client component)
@@ -196,17 +201,19 @@ Props: `eventId`, `count`, `onClose()`.
 | Phase | Isi |
 |---|---|
 | `ready` | Overlay fullscreen; drum garapon SVG/CSS di tengah; tulisan "Klik garapon untuk memutar"; badge "N pemenang"; tombol mute |
-| `spinning` | Klik drum → panggil server action `performDraw(eventId, count)`; drum berputar (CSS rotate, ±3,5 dtk) dengan suara ratchet |
-| `ejecting` | Bola keluar dari corong satu per satu tiap ±300 ms sambil memantul ke slot grid; hitungan `x / N bola` |
-| `revealing` | Setelah semua bola keluar + jeda ±700 ms, bola terbuka otomatis berurutan **kiri → kanan, atas → bawah** (sesuai `position` 1..N) tiap ±1,2 dtk; bola berubah jadi kartu `#urutan · NRP · Nama` |
-| `done` | Semua terbuka; konfeti + fanfare; tombol **"Selesai"** → tutup popup + `router.refresh()` |
+| `spinning` | Klik drum → panggil server action `performDraw(eventId, count, requestId)`; drum berputar (CSS rotate, ±3,5 dtk) dengan suara ratchet |
+| `ejecting` | Bola keluar dari corong satu per satu tiap ±300 ms (N ≤ 30) atau ±150 ms (N > 30) sambil memantul ke slot grid; hitungan `x / N bola` |
+| `revealing` | Setelah semua bola keluar + jeda ±700 ms, bola terbuka otomatis berurutan **kiri → kanan, atas → bawah** (sesuai `position` 1..N); bola berubah jadi kartu `#urutan · NRP · Nama` |
+| `done` | Semua terbuka; panggil `markDrawRevealed(drawId)` (publik baru bisa melihat); konfeti + fanfare; tombol **"Selesai"** → tutup popup + `router.refresh()` |
 | `error` | Gagal dari server (mis. `NOT_ENOUGH_PARTICIPANTS`) → pesan bahasa Indonesia, tombol "Tutup", tanpa animasi |
 
 Detail:
 
-- **Grid bola**: `N` bola disusun grid `auto-fill` yang membungkus ke baris berikutnya; ukuran bola & font mengecil mengikuti `N` agar muat di layar proyektor tanpa scroll.
-- **Kecepatan reveal**: 1,2 dtk/bola untuk N ≤ 12; 0,7 dtk/bola untuk N > 12.
-- **Hasil sudah tersimpan** saat `performDraw` sukses (tidak menunggu animasi selesai). Kalau tab ditutup di tengah animasi, riwayat tetap benar.
+- **Grid bola**: `N` bola disusun grid `auto-fill` yang membungkus ke baris berikutnya; ukuran bola & font mengecil mengikuti `N`. Untuk N ≤ 30 muat satu layar proyektor tanpa scroll; untuk N > 30 kartu diperkecil dan area grid menggulir otomatis mengikuti bola yang sedang dibuka. Input jumlah pemenang dibatasi 1..sisa peserta (realistis event ini ≤ 90 karena total hadiah 90).
+- **Kecepatan reveal**: N ≤ 12 → 1,2 dtk/bola; N 13–30 → 0,7 dtk/bola; N > 30 → 0,4 dtk/bola.
+- **Hasil sudah tersimpan** saat `performDraw` sukses (tidak menunggu animasi selesai), tetapi **belum tampil ke publik** sampai `markDrawRevealed` dipanggil di fase `done` (atau panitia menekan "Tandai sudah ditampilkan" di riwayat). Kalau tab ditutup di tengah animasi, riwayat admin tetap benar dan draw berstatus "Belum ditampilkan".
+- **Idempotensi & retry**: `requestId` (UUID dari `crypto.randomUUID()`) dibuat sekali saat drum diklik dan disimpan di state modal. Kalau panggilan gagal karena koneksi (bukan error validasi), modal masuk `error` dengan tombol **"Coba lagi"** yang memanggil ulang dengan `requestId` yang sama → server mengembalikan draw yang sudah ada, tidak membuat draw kedua.
+- **Popup tidak bisa ditutup** (tanpa X, Esc, klik backdrop) selama `spinning`, `ejecting`, `revealing`; hanya di `done` atau `error`. Tab lain yang melakukan undo saat animasi berjalan: `markDrawRevealed` tidak error (0 baris), dan setelah modal ditutup halaman di-refresh.
 - **Suara** (Web Audio API, tanpa file): ratchet saat berputar, "pop" tiap bola keluar, "ding" tiap bola terbuka, fanfare di akhir. AudioContext dibuat saat klik drum (kebijakan autoplay browser). Tombol mute disimpan di `localStorage` (`undian:muted`).
 - **`prefers-reduced-motion`**: durasi spin & jeda dipersingkat.
 - **Konkurensi**: dua tab admin tidak bisa menjalankan gacha bersamaan untuk event yang sama (kunci baris di `perform_draw`); permintaan kedua akan melihat sisa kolam terbaru.
@@ -220,7 +227,8 @@ Detail:
 | `createEvent(name, eventDate, location?, description?)` | `/admin` | slug = `slugify(name) + '-' + 4 karakter acak`; redirect ke dashboard |
 | `toggleCheckin(eventId, open)` | dashboard | |
 | `checkIn(slug, nrp, name)` | `/e/[slug]` | publik; validasi + normalisasi; unique violation → pesan duplikat; tolak jika `checkin_open = false` |
-| `performDraw(eventId, count)` | `GaraponModal` | wajib sesi admin; panggil RPC `perform_draw`; map error ke pesan Indonesia |
+| `performDraw(eventId, count, requestId)` | `GaraponModal` | wajib sesi admin; panggil RPC `perform_draw`; map error ke pesan Indonesia; idempoten per `requestId` |
+| `markDrawRevealed(drawId)` | `GaraponModal` (fase `done`) / tombol di riwayat | wajib sesi admin; set `revealed_at = now()` bila masih null |
 | `undoLastDraw(eventId)` | dashboard | wajib sesi admin; RPC `undo_last_draw`; refresh |
 | `deleteParticipant(participantId)` | dashboard | wajib sesi admin; tolak jika peserta sudah menang |
 
@@ -261,10 +269,14 @@ docs/superpowers/specs/2026-12-31-project-undian-design.md
 - Sesi admin berlaku 12 jam.
 - Hapus peserta hanya yang belum menang; batalkan hanya gacha terakhir.
 - Suara disintesis Web Audio (tanpa aset audio), ada tombol mute.
-- Waktu reveal 1,2 dtk/bola (N ≤ 12) atau 0,7 dtk/bola (N > 12); spin ±3,5 dtk; jeda antar bola keluar ±300 ms.
+- Waktu reveal bertingkat: N ≤ 12 → 1,2 dtk/bola; N 13–30 → 0,7 dtk/bola; N > 30 → 0,4 dtk/bola. Bola keluar ±300 ms (N ≤ 30) atau ±150 ms (N > 30); spin ±3,5 dtk.
 - Urutan bola = `winners.position`; reveal kiri→kanan, atas→bawah.
 - Bahasa UI: Indonesia.
 - Halaman `/` redirect ke `/admin`.
+- **Anti-spoiler**: draw tersimpan saat drum diklik tetapi publik baru melihat pemenangnya setelah garapon selesai (`revealed_at` diisi di fase `done`; panitia bisa menandai manual dari riwayat bila tab tertutup).
+- **Idempotensi gacha**: setiap klik drum membawa `requestId` (UUID); retry dengan `requestId` sama mengembalikan draw yang sama, tidak membuat draw baru.
+- **Popup modal tidak bisa ditutup** selama animasi berjalan (hanya di `done`/`error`). Undo dari tab lain saat animasi berjalan tidak membuat error; halaman refresh setelah modal ditutup.
+- **Batas jumlah pemenang** di UI: 1..sisa peserta (maks 1000 di SQL function); tata letak & kecepatan menyesuaikan jumlah bola (lihat 5.5).
 
 ## 7. Kriteria Selesai (Acceptance)
 
@@ -275,5 +287,7 @@ docs/superpowers/specs/2026-12-31-project-undian-design.md
 - [ ] Popup garapon: klik drum → berputar → N bola keluar satu per satu dengan hitungan → bola terbuka otomatis satu per satu kiri→kanan menampilkan NRP + nama → tombol Selesai → riwayat & statistik ter-update.
 - [ ] Batalkan gacha terakhir mengembalikan pemenang ke kolam; gacha sebelumnya tidak bisa dibatalkan.
 - [ ] Hapus peserta non-pemenang berfungsi; peserta yang sudah menang tidak bisa dihapus.
-- [ ] Halaman publik menampilkan daftar pemenang per gacha.
+- [ ] Halaman publik menampilkan daftar pemenang per gacha, hanya dari draw yang sudah `revealed_at`; draw yang belum ditampilkan muncul sebagai "Belum ditampilkan" di riwayat admin dan bisa ditandai manual.
+- [ ] Retry `performDraw` dengan `requestId` yang sama tidak membuat draw kedua; modal tidak bisa ditutup selama animasi; tombol "Coba lagi" muncul saat error koneksi.
+- [ ] Popup garapon tetap terbaca untuk N besar (mis. 30–90 bola): grid menyesuaikan dan kecepatan reveal mengikuti tier di 5.5.
 - [ ] Build & deploy Vercel sukses; README memuat langkah setup Supabase + env.

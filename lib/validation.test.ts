@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { makeSlug, normalizeName, normalizeNrp, slugify, validateCheckInInput } from './validation'
+import {
+  makeSlug,
+  normalizeName,
+  normalizeNrp,
+  slugify,
+  validateCheckInInput,
+  validateEventInput,
+} from './validation'
 
 describe('normalizeNrp', () => {
   it('trim dan huruf besar', () => {
@@ -48,6 +55,57 @@ describe('validateCheckInInput', () => {
       error: 'Nama maksimal 100 karakter.',
     })
     expect(validateCheckInInput({ nrp: '123', name: 'x'.repeat(100) }).ok).toBe(true)
+  })
+})
+
+describe('validateEventInput', () => {
+  it('menerima input valid dan merapikan nilai', () => {
+    expect(
+      validateEventInput({
+        name: '  Malam Tahun Baru  ',
+        eventDate: '2026-12-31',
+        location: '  Aula  ',
+        description: '  Seru  ',
+      }),
+    ).toEqual({
+      ok: true,
+      value: { name: 'Malam Tahun Baru', eventDate: '2026-12-31', location: 'Aula', description: 'Seru' },
+    })
+  })
+
+  it('mengubah lokasi/deskripsi kosong jadi null', () => {
+    expect(
+      validateEventInput({ name: 'Event', eventDate: '2026-12-31', location: '   ', description: '' }),
+    ).toEqual({
+      ok: true,
+      value: { name: 'Event', eventDate: '2026-12-31', location: null, description: null },
+    })
+  })
+
+  it('menolak nama kosong atau lebih dari 120 karakter', () => {
+    expect(validateEventInput({ name: '   ', eventDate: '2026-12-31' })).toEqual({
+      ok: false,
+      error: 'Nama event wajib diisi.',
+    })
+    expect(validateEventInput({ name: 'x'.repeat(121), eventDate: '2026-12-31' })).toEqual({
+      ok: false,
+      error: 'Nama event maksimal 120 karakter.',
+    })
+  })
+
+  it('menolak tanggal kosong, format salah, atau tanggal yang tidak ada', () => {
+    expect(validateEventInput({ name: 'E', eventDate: '' })).toEqual({
+      ok: false,
+      error: 'Tanggal event wajib diisi.',
+    })
+    expect(validateEventInput({ name: 'E', eventDate: '31-12-2026' })).toEqual({
+      ok: false,
+      error: 'Tanggal event tidak valid.',
+    })
+    expect(validateEventInput({ name: 'E', eventDate: '2026-02-31' })).toEqual({
+      ok: false,
+      error: 'Tanggal event tidak valid.',
+    })
   })
 })
 

@@ -1,0 +1,83 @@
+import 'server-only'
+import { createServerSupabase } from '@/lib/supabase'
+
+export type EventRow = {
+  id: string
+  name: string
+  event_date: string
+  location: string | null
+  description: string | null
+  slug: string
+  checkin_open: boolean
+  created_at: string
+}
+
+export type EventWithCounts = EventRow & { participantCount: number; winnerCount: number }
+
+export type EventStats = { participants: number; winners: number; remaining: number; draws: number }
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export async function listEvents(): Promise<EventWithCounts[]> {
+  const supabase = createServerSupabase()
+  const [eventsRes, participantsRes, winnersRes] = await Promise.all([
+    supabase.from('events').select('*').order('created_at', { ascending: false }),
+    supabase.from('participants').select('event_id'),
+    supabase.from('winners').select('event_id'),
+  ])
+  if (eventsRes.error) throw new Error(eventsRes.error.message)
+  if (participantsRes.error) throw new Error(participantsRes.error.message)
+  if (winnersRes.error) throw new Error(winnersRes.error.message)
+
+  const participantCounts = new Map<string, number>()
+  for (const row of participantsRes.data ?? []) {
+    participantCounts.set(row.event_id, (participantCounts.get(row.event_id) ?? 0) + 1)
+  }
+  const winnerCounts = new Map<string, number>()
+  for (const row of winnersRes.data ?? []) {
+    winnerCounts.set(row.event_id, (winnerCounts.get(row.event_id) ?? 0) + 1)
+  }
+
+  return ((eventsRes.data ?? []) as EventRow[]).map((event) => ({
+    ...event,
+    participantCount: participantCounts.get(event.id) ?? 0,
+    winnerCount: winnerCounts.get(event.id) ?? 0,
+  }))
+}
+
+export async function getEventById(id: string): Promise<EventRow | null> {
+  if (!UUID_PATTERN.test(id)) return null
+  const supabase = createServerSupabase()
+  const { data, error } = await supabase.from('events').select('*').eq('id', id).maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as EventRow | null) ?? null
+}
+
+export async function getEventBySlug(slug: string): Promise<EventRow | null> {
+  if (!slug) return null
+  const supabase = createServerSupabase()
+  const { data, error } = await supabase.from('events').select('*').eq('slug', slug).maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as EventRow | null) ?? null
+}
+
+export async function getEventStats(eventId: string): Promise<EventStats> {
+  const supabase = createServerSupabase()
+  const [participantsRes, winnersRes, drawsRes] = await Promise.all([
+    supabase.from('participants').select('*', { count: 'exact', head: true }).eq('event_id', eventId),
+    supabase.from('winners').select('*', { count: 'exact', head: true }).eq('event_id', eventId),
+    supabase.from('draws').select('*', { count: 'exact', head: true }).eq('event_id', eventId),
+  ])
+  if (participantsRes.error) throw new Error(participantsRes.error.message)
+  if (winnersRes.error) throw new Error(winnersRes.error.message)
+  if (drawsRes.error) throw new Error(drawsRes.error.message)
+
+  const participants = participantsRes.count ?? 0
+  const winners = winnersRes.count ?? 0
+  return {
+    participants,
+    winners,
+    remaining: Math.max(participants - winners, 0),
+    draws: drawsRes.count ?? 0,
+  }
+}

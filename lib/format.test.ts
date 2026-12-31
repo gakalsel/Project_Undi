@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDrawTime, formatEventDate } from './format'
+import { formatDrawTime, formatEventDate, todayIsoDate } from './format'
 
 describe('formatEventDate', () => {
   it('memformat tanggal ke bulan Indonesia lengkap', () => {
@@ -8,6 +8,13 @@ describe('formatEventDate', () => {
 
   it('tidak memberi nol di depan untuk tanggal satu digit', () => {
     expect(formatEventDate('2027-01-01')).toBe('1 Januari 2027')
+  })
+})
+
+describe('todayIsoDate', () => {
+  it('mengembalikan tanggal hari ini di zona Asia/Jakarta dalam format YYYY-MM-DD', () => {
+    expect(todayIsoDate(new Date('2026-12-31T16:30:00Z'))).toBe('2026-12-31')
+    expect(todayIsoDate(new Date('2026-12-31T17:30:00Z'))).toBe('2027-01-01')
   })
 })
 

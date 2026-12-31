@@ -1,7 +1,8 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { createEventAction, type CreateEventState } from '@/app/actions/events'
+import { todayIsoDate } from '@/lib/format'
 
 const initialState: CreateEventState = {}
 
@@ -10,6 +11,7 @@ const inputClass =
 
 export function CreateEventForm() {
   const [state, formAction, pending] = useActionState(createEventAction, initialState)
+  const [eventDate, setEventDate] = useState<string>(() => todayIsoDate())
 
   return (
     <form action={formAction} className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
@@ -25,7 +27,26 @@ export function CreateEventForm() {
           <label htmlFor="event-date" className="mb-1 block text-sm text-zinc-300">
             Tanggal
           </label>
-          <input id="event-date" name="eventDate" type="date" required className={inputClass} />
+          <input
+            id="event-date"
+            name="eventDate"
+            type="date"
+            required
+            value={eventDate}
+            onChange={(event) => setEventDate(event.target.value)}
+            onClick={(event) => {
+              // buka kalender native saat field diklik (di browser yang mendukung showPicker)
+              const input = event.currentTarget
+              if (typeof input.showPicker === 'function') {
+                try {
+                  input.showPicker()
+                } catch {
+                  // abaikan — browser tetap menampilkan picker native lewat klik biasa
+                }
+              }
+            }}
+            className={`${inputClass} [color-scheme:dark]`}
+          />
         </div>
         <div>
           <label htmlFor="event-location" className="mb-1 block text-sm text-zinc-300">

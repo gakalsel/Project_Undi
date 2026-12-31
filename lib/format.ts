@@ -26,6 +26,21 @@ export function formatEventDate(isoDate: string): string {
   return `${day} ${monthName} ${year}`
 }
 
+const wibDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+export function todayIsoDate(now: Date = new Date()): string {
+  const parts: Record<string, string> = {}
+  for (const part of wibDateFormatter.formatToParts(now)) {
+    if (part.type !== 'literal') parts[part.type] = part.value
+  }
+  return `${parts.year}-${parts.month}-${parts.day}`
+}
+
 const wibFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Jakarta',
   day: 'numeric',

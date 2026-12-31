@@ -17,6 +17,14 @@ export type EventWithCounts = EventRow & { participantCount: number; winnerCount
 
 export type EventStats = { participants: number; winners: number; remaining: number; draws: number }
 
+export type ParticipantRow = {
+  id: string
+  nrp: string
+  name: string
+  createdAt: string
+  wonDrawNumber: number | null
+}
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export async function listEvents(): Promise<EventWithCounts[]> {
@@ -107,6 +115,34 @@ export async function getPublicWinners(eventId: string): Promise<PublicDraw[]> {
   return drawRows.map((draw) => ({
     drawNumber: draw.draw_number,
     winners: (winnersByDraw.get(draw.id) ?? []).sort((a, b) => a.position - b.position),
+  }))
+}
+
+export async function listParticipants(eventId: string): Promise<ParticipantRow[]> {
+  const supabase = createServerSupabase()
+  const [participantsRes, winnersRes] = await Promise.all([
+    supabase
+      .from('participants')
+      .select('id, nrp, name, created_at')
+      .eq('event_id', eventId)
+      .order('created_at', { ascending: true }),
+    supabase.from('winners').select('participant_id, draws(draw_number)').eq('event_id', eventId),
+  ])
+  if (participantsRes.error) throw new Error(participantsRes.error.message)
+  if (winnersRes.error) throw new Error(winnersRes.error.message)
+
+  const wonBy = new Map<string, number>()
+  for (const row of winnersRes.data ?? []) {
+    const draw = Array.isArray(row.draws) ? row.draws[0] : row.draws
+    if (draw) wonBy.set(row.participant_id, draw.draw_number)
+  }
+
+  return ((participantsRes.data ?? []) as { id: string; nrp: string; name: string; created_at: string }[]).map((p) => ({
+    id: p.id,
+    nrp: p.nrp,
+    name: p.name,
+    createdAt: p.created_at,
+    wonDrawNumber: wonBy.get(p.id) ?? null,
   }))
 }
 

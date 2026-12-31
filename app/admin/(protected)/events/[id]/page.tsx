@@ -2,9 +2,10 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { toggleCheckinAction } from '@/app/actions/events'
 import { CopyLinkButton } from '@/components/CopyLinkButton'
+import { ParticipantsTable } from '@/components/ParticipantsTable'
 import { formatEventDate } from '@/lib/format'
 import { qrDataUrl } from '@/lib/qr'
-import { getEventById, getEventStats } from '@/lib/queries'
+import { getEventById, getEventStats, listParticipants } from '@/lib/queries'
 import { getAppUrl } from '@/lib/url'
 
 export default async function EventDashboardPage({ params }: { params: Promise<{ id: string }> }) {
@@ -12,7 +13,11 @@ export default async function EventDashboardPage({ params }: { params: Promise<{
   const event = await getEventById(id)
   if (!event) notFound()
 
-  const [stats, appUrl] = await Promise.all([getEventStats(event.id), getAppUrl()])
+  const [stats, appUrl, participants] = await Promise.all([
+    getEventStats(event.id),
+    getAppUrl(),
+    listParticipants(event.id),
+  ])
   const checkinUrl = `${appUrl}/e/${event.slug}`
   const qr = await qrDataUrl(checkinUrl)
 
@@ -85,6 +90,11 @@ export default async function EventDashboardPage({ params }: { params: Promise<{
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+        <h2 className="mb-4 text-lg font-semibold text-amber-300">Daftar Peserta</h2>
+        <ParticipantsTable participants={participants} />
       </section>
     </div>
   )

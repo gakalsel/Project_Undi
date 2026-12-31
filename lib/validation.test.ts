@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isUuid,
   makeSlug,
   normalizeName,
   normalizeNrp,
@@ -106,6 +107,15 @@ describe('validateEventInput', () => {
       ok: false,
       error: 'Tanggal event tidak valid.',
     })
+  })
+})
+
+describe('isUuid', () => {
+  it('menerima uuid standar dan menolak string lain', () => {
+    expect(isUuid('6c2e8e89-9207-4b9f-8602-6c7658e6ba76')).toBe(true)
+    expect(isUuid('bukan-uuid')).toBe(false)
+    expect(isUuid('')).toBe(false)
+    expect(isUuid('6c2e8e89-9207-4b9f-8602-6c7658e6ba7')).toBe(false)
   })
 })
 

@@ -29,6 +29,7 @@ export default async function AdminHomePage() {
                 </div>
                 <Link
                   href={`/admin/events/${event.id}`}
+                  prefetch={true}
                   className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-amber-300"
                 >
                   Kelola

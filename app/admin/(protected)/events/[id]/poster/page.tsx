@@ -20,6 +20,7 @@ export default async function PosterPage({ params }: { params: Promise<{ id: str
       <div className="mb-4 flex items-center justify-between gap-3 print:hidden">
         <Link
           href={`/admin/events/${event.id}`}
+          prefetch={true}
           className="text-sm text-zinc-400 transition hover:text-amber-300"
         >
           ← Kembali ke dashboard

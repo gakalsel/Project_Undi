@@ -10,18 +10,22 @@ import { formatDrawTime, formatEventDate } from '@/lib/format'
 import { qrDataUrl } from '@/lib/qr'
 import { getEventById, getEventStats, listDraws, listParticipants } from '@/lib/queries'
 import { getAppUrl } from '@/lib/url'
+import { isUuid } from '@/lib/validation'
 
 export default async function EventDashboardPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const event = await getEventById(id)
+  if (!isUuid(id)) notFound()
+
+  // Semua query awal dijalankan paralel supaya dashboard cepat tampil.
+  const [event, stats, appUrl, participants, draws] = await Promise.all([
+    getEventById(id),
+    getEventStats(id),
+    getAppUrl(),
+    listParticipants(id),
+    listDraws(id),
+  ])
   if (!event) notFound()
 
-  const [stats, appUrl, participants, draws] = await Promise.all([
-    getEventStats(event.id),
-    getAppUrl(),
-    listParticipants(event.id),
-    listDraws(event.id),
-  ])
   const checkinUrl = `${appUrl}/e/${event.slug}`
   const qr = await qrDataUrl(checkinUrl)
   const latestDrawNumber = draws.length > 0 ? draws[draws.length - 1].drawNumber : null
@@ -29,7 +33,7 @@ export default async function EventDashboardPage({ params }: { params: Promise<{
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <Link href="/admin" className="text-sm text-zinc-400 transition hover:text-amber-300">
+        <Link href="/admin" prefetch={true} className="text-sm text-zinc-400 transition hover:text-amber-300">
           ← Semua Event
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">

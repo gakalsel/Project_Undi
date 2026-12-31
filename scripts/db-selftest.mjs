@@ -22,7 +22,6 @@ function check(name, cond) {
 }
 
 const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x))
-const short = (rows) => rows.map((r) => r.draw_id).join(',')
 
 async function countRows(table, eventId) {
   const { count, error } = await db.from(table).select('*', { count: 'exact', head: true }).eq('event_id', eventId)

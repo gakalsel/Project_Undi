@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { toggleCheckinAction } from '@/app/actions/events'
 import { CopyLinkButton } from '@/components/CopyLinkButton'
+import { DrawPanel } from '@/components/DrawPanel'
 import { MarkRevealedButton } from '@/components/MarkRevealedButton'
 import { ParticipantsTable } from '@/components/ParticipantsTable'
 import { UndoDrawButton } from '@/components/UndoDrawButton'
@@ -72,6 +73,8 @@ export default async function EventDashboardPage({ params }: { params: Promise<{
           <p className="text-3xl font-semibold text-amber-300">{stats.remaining}</p>
         </div>
       </section>
+
+      <DrawPanel eventId={event.id} remaining={stats.remaining} />
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
         <h2 className="mb-4 text-lg font-semibold text-amber-300">QR Absen</h2>

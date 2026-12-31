@@ -226,7 +226,7 @@ export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
       <div className="relative space-y-5 text-center">
         <div className="space-y-1 pt-1">
           <h2 id={titleId} className="text-2xl font-bold text-amber-300">
-            Undian Gacha
+            Undian
           </h2>
           {showBadge ? <p className="text-sm font-medium text-zinc-300">{`${count} pemenang`}</p> : null}
         </div>

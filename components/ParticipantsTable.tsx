@@ -109,11 +109,11 @@ export function ParticipantsTable({
                       </span>
                     ) : participant.wonVoided ? (
                       <span className="inline-flex rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-xs font-medium text-red-300">
-                        Hangus · Gacha #{participant.wonDrawNumber}
+                        Hangus · Undian #{participant.wonDrawNumber}
                       </span>
                     ) : (
                       <span className="inline-flex rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-300">
-                        Pemenang Gacha #{participant.wonDrawNumber}
+                        Pemenang Undian #{participant.wonDrawNumber}
                       </span>
                     )}
                   </td>

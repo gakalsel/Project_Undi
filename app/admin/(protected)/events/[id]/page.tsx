@@ -178,10 +178,10 @@ export default async function EventDashboardPage({
       </section>
 
       <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-5 shadow-lg">
-        <h2 className="mb-4 text-lg font-semibold text-amber-300">Riwayat Gacha</h2>
+        <h2 className="mb-4 text-lg font-semibold text-amber-300">Riwayat Undian</h2>
         {draws.length === 0 ? (
           <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-6 text-center">
-            <p className="text-sm text-zinc-400">Belum ada gacha.</p>
+            <p className="text-sm text-zinc-400">Belum ada undian.</p>
           </div>
         ) : (
           <div className="space-y-4">
@@ -189,7 +189,7 @@ export default async function EventDashboardPage({
               <article key={draw.id} className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-semibold text-white">Gacha #{draw.drawNumber}</h3>
+                    <h3 className="font-semibold text-white">Undian #{draw.drawNumber}</h3>
                     <p className="text-xs text-zinc-400">
                       {formatDrawTime(draw.createdAt)} · {draw.activeWinnerCount} pemenang
                       {draw.winners.length - draw.activeWinnerCount > 0

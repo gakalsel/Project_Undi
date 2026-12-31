@@ -1,18 +1,18 @@
 # Project Undi
 
-Web undian untuk event tahun baru: panitia membuat event, peserta absen lewat scan QR (isi NRP + nama), lalu panitia menjalankan gacha dengan animasi **garapon** yang bisa mengeluarkan banyak pemenang sekaligus.
+Web undian untuk event tahun baru: panitia membuat event, peserta absen lewat scan QR (isi NRP + nama), lalu panitia menjalankan undian dengan animasi **garapon** yang bisa mengeluarkan banyak pemenang sekaligus.
 
 ## Fitur & Aturan
 
-- **Admin/panitia** (login 1 akun dari env): buat event, lihat QR & poster A4, buka/tutup absen, lihat & hapus peserta, jalankan gacha, batalkan gacha terakhir.
+- **Admin/panitia** (login 1 akun dari env): buat event, lihat QR & poster A4, buka/tutup absen, lihat & hapus peserta, jalankan undian, batalkan undian terakhir.
 - **Peserta** (tanpa login): scan QR → buka `/e/<slug>` → isi NRP + nama.
 - **1 NRP = 1 absen per event** (NRP dirapikan: trim + huruf besar, unik per event).
-- **1 orang maksimal menang 1 kali** — pemenang keluar dari kolam undian, tetapi **daftar absen tidak dihapus** (status peserta berubah jadi "Pemenang Gacha #n").
-- **Sekali gacha bisa keluar N pemenang** (1..sisa peserta). Hadiah tidak dicatat di sistem — panitia tentukan di tempat.
+- **1 orang maksimal menang 1 kali** — pemenang keluar dari kolam undian, tetapi **daftar absen tidak dihapus** (status peserta berubah jadi "Pemenang Undian #n").
+- **Sekali undian bisa keluar N pemenang** (1..sisa peserta). Hadiah tidak dicatat di sistem — panitia tentukan di tempat.
 - **Animasi garapon**: popup → klik drum → berputar → bola keluar satu per satu (hitungan `x / N bola`) → bola terbuka otomatis satu per satu kiri→kanan menampilkan NRP + nama → tombol "Selesai".
-- **Hanguskan pemenang yang tidak hadir**: di Riwayat Gacha, panitia bisa menekan **Hanguskan** pada pemenang yang tidak hadir/dipanggil — kemenangannya hangus (tercatat di riwayat, tidak tampil ke publik, peserta tidak bisa ikut undian lagi) tanpa membatalkan gacha, lalu menjalankan undian lagi untuk mengisi slot yang kosong. Bisa juga **Batalkan hangus** bila salah klik.
+- **Hanguskan pemenang yang tidak hadir**: di Riwayat Undian, panitia bisa menekan **Hanguskan** pada pemenang yang tidak hadir/dipanggil — kemenangannya hangus (tercatat di riwayat, tidak tampil ke publik, peserta tidak bisa ikut undian lagi) tanpa membatalkan undian, lalu menjalankan undian lagi untuk mengisi slot yang kosong. Bisa juga **Batalkan hangus** bila salah klik.
 - **Anti-spoiler**: pemenang baru tampil di halaman publik setelah garapon selesai membuka semua bola (`revealed_at`).
-- **Aman dari dobel**: klik drum membawa `requestId`; retry setelah koneksi putus mengembalikan gacha yang sama (idempoten), bukan membuat gacha baru.
+- **Aman dari dobel**: klik drum membawa `requestId`; retry setelah koneksi putus mengembalikan undian yang sama (idempoten), bukan membuat undian baru.
 - **Aturan popup**: semua popup tidak bisa ditutup dengan klik di luar area popup maupun Esc — hanya lewat tombol tutup/silang. Selama animasi garapon tidak ada tombol tutup.
 - Satu layar: popup garapon tampil di halaman admin yang diproyeksikan dari laptop panitia.
 
@@ -84,11 +84,11 @@ Buka `http://localhost:3000/admin` untuk masuk sebagai admin.
 3. **QR & poster**: di dashboard event ada QR absen; tombol **Poster A4** membuka poster siap cetak (Ctrl+P → 1 halaman A4). Pasang QR/poster di lokasi.
 4. **Peserta scan QR** → buka `/e/<slug>` → isi NRP + nama → "Absen". NRP yang sama tidak bisa absen dua kali di event yang sama.
 5. **Mulai undian**: isi "Jumlah pemenang" → "Mulai Undian" → popup garapon muncul → klik drum → bola keluar → bola terbuka otomatis kiri→kanan → "Selesai".
-6. **Riwayat gacha**: tiap gacha tercatat beserta pemenangnya. Tombol **Batalkan gacha terakhir** mengembalikan pemenang gacha terakhir ke kolam (daftar absen tetap utuh).
+6. **Riwayat undian**: tiap undian tercatat beserta pemenangnya. Tombol **Batalkan undian terakhir** mengembalikan pemenang undian terakhir ke kolam (daftar absen tetap utuh).
    - **Pemenang tidak hadir?** Klik **Hanguskan** pada namanya → kemenangannya hangus (status peserta jadi "Hangus", tidak tampil di halaman publik, tidak bisa ikut undian lagi) dan slotnya bisa diundi ulang dengan mengisi jumlah pemenang di panel Undian lalu "Mulai Undian". Salah hanguskan? Klik **Batalkan hangus**.
-7. **Tandai sudah ditampilkan**: gacha yang belum selesai ditampilkan (mis. tab tertutup di tengah animasi) berstatus "Belum ditampilkan" dan bisa ditandai manual agar muncul di halaman publik.
+7. **Tandai sudah ditampilkan**: undian yang belum selesai ditampilkan (mis. tab tertutup di tengah animasi) berstatus "Belum ditampilkan" dan bisa ditandai manual agar muncul di halaman publik.
 8. **Tutup absen**: tombol "Tutup Absen" menolak absen baru; "Buka Absen" mengaktifkannya lagi.
-9. Peserta bisa melihat daftar pemenang di tab **Pemenang** pada `/e/<slug>` (hanya gacha yang sudah ditampilkan).
+9. Peserta bisa melihat daftar pemenang di tab **Pemenang** pada `/e/<slug>` (hanya undian yang sudah ditampilkan).
 
 ## Skalabilitas untuk Ribuan Peserta Serentak (mis. 7000)
 

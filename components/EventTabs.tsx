@@ -64,7 +64,7 @@ export function EventTabs({
             winners.map((draw) => (
               <section key={draw.drawNumber} className="rounded-2xl border border-zinc-800/90 bg-zinc-900/80 p-4 shadow-sm">
                 <h2 className="mb-3 font-semibold text-amber-300">
-                  {`Gacha #${draw.drawNumber} · ${draw.winners.length} pemenang`}
+                  {`Undian #${draw.drawNumber} · ${draw.winners.length} pemenang`}
                 </h2>
                 <ol className="space-y-2">
                   {draw.winners.map((winner) => (

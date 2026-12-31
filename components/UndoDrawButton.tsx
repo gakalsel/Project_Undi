@@ -41,12 +41,12 @@ export function UndoDrawButton({ eventId, drawNumber }: { eventId: string; drawN
         onClick={openDialog}
         className="rounded-lg border border-red-500/40 px-3 py-1.5 text-xs text-red-300 transition hover:border-red-400 hover:bg-red-500/10"
       >
-        Batalkan gacha terakhir
+        Batalkan undian terakhir
       </button>
       {open ? (
         <ConfirmDialog
-          title={`Batalkan gacha #${drawNumber}?`}
-          message="Semua pemenang di gacha ini dikembalikan ke kolam dan bisa terundi lagi."
+          title={`Batalkan undian #${drawNumber}?`}
+          message="Semua pemenang di undian ini dikembalikan ke kolam dan bisa terundi lagi."
           confirmLabel="Ya, batalkan"
           onConfirm={handleConfirm}
           onCancel={() => {

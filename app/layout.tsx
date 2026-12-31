@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Project Undi",
-  description: "Web undian event: absen via QR dan gacha pemenang dengan animasi garapon.",
+  description: "Web undian event: absen via QR dan undian pemenang dengan animasi garapon.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -133,7 +133,7 @@ describe('perform_draw', () => {
     expect(await count(`select count(*)::int as n from winners where event_id = $1`, [eventId])).toBe(10)
   })
 
-  it('gacha kedua tidak mengulang pemenang pertama dan daftar peserta tetap utuh', async () => {
+  it('undian kedua tidak mengulang pemenang pertama dan daftar peserta tetap utuh', async () => {
     const eventId = await createEvent()
     await addParticipants(eventId, 25)
     const first = await draw(eventId, 10, randomUUID())
@@ -176,7 +176,7 @@ describe('undo_last_draw', () => {
     expect(new Set(next.map((r) => r.draw_number))).toEqual(new Set([2]))
     const firstIds = new Set(first.map((r) => r.participant_id))
     for (const r of next) expect(firstIds.has(r.participant_id)).toBe(false)
-    // gacha pengganti tadi juga bernomor 2, jadi undo berikutnya menghapusnya
+    // undian pengganti tadi juga bernomor 2, jadi undo berikutnya menghapusnya
     const undoneAgain = await db.query<{ undo_last_draw: number }>(`select undo_last_draw($1)`, [eventId])
     expect(undoneAgain.rows[0].undo_last_draw).toBe(2)
     expect(await count(`select count(*)::int as n from winners where event_id = $1`, [eventId])).toBe(10)

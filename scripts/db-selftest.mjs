@@ -115,7 +115,7 @@ try {
     p_count: 5,
     p_request_id: req3,
   })
-  check('d. gacha kedua: 5 baris, draw_number 2, tanpa pemenang lama', !dErr &&
+  check('d. undian kedua: 5 baris, draw_number 2, tanpa pemenang lama', !dErr &&
     d.length === 5 &&
     d.every((r) => r.draw_number === 2) &&
     d.every((r) => !aIds.has(r.participant_id)))

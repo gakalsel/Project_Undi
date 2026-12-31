@@ -150,7 +150,7 @@ export async function undoLastDrawAction(
   const { data, error } = await supabase.rpc('undo_last_draw', { p_event_id: eventId })
   if (error) {
     if (error.message.includes('NO_DRAW_TO_UNDO')) {
-      return { ok: false, error: 'Tidak ada gacha yang bisa dibatalkan.' }
+      return { ok: false, error: 'Tidak ada undian yang bisa dibatalkan.' }
     }
     return { ok: false, error: 'Terjadi kesalahan. Coba lagi.' }
   }

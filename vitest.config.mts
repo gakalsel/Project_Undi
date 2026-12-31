@@ -7,7 +7,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['./vitest.setup.ts'],
-    include: ['{lib,components,app}/**/*.test.{ts,tsx}'],
+    include: ['{lib,components,app}/**/*.test.{ts,tsx}', 'supabase/**/*.test.ts'],
   },
-  resolve: { alias: { '@': path.resolve(__dirname, '.') } },
+  resolve: { alias: { '@': path.resolve(import.meta.dirname, '.') } },
 })

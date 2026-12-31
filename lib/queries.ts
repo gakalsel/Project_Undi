@@ -16,7 +16,13 @@ export type EventRow = {
 
 export type EventWithCounts = EventRow & { participantCount: number; winnerCount: number }
 
-export type EventStats = { participants: number; winners: number; remaining: number; draws: number }
+export type EventStats = {
+  participants: number
+  winners: number
+  forfeited: number
+  remaining: number
+  draws: number
+}
 
 export type ParticipantRow = {
   id: string
@@ -24,6 +30,7 @@ export type ParticipantRow = {
   name: string
   createdAt: string
   wonDrawNumber: number | null
+  wonVoided: boolean
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -39,7 +46,11 @@ export async function listEvents(): Promise<EventWithCounts[]> {
     events.map(async (event) => {
       const [participantsRes, winnersRes] = await Promise.all([
         supabase.from('participants').select('*', { count: 'exact', head: true }).eq('event_id', event.id),
-        supabase.from('winners').select('*', { count: 'exact', head: true }).eq('event_id', event.id),
+        supabase
+          .from('winners')
+          .select('*', { count: 'exact', head: true })
+          .eq('event_id', event.id)
+          .is('voided_at', null),
       ])
       if (participantsRes.error) throw new Error(participantsRes.error.message)
       if (winnersRes.error) throw new Error(winnersRes.error.message)
@@ -68,35 +79,54 @@ export async function getEventBySlug(slug: string): Promise<EventRow | null> {
   return (data as EventRow | null) ?? null
 }
 
+export type AdminDrawWinner = DrawWinner & { id: string; voided: boolean }
+
 async function fetchWinnersByDraw(
   supabase: ReturnType<typeof createServerSupabase>,
   drawIds: string[],
-): Promise<Map<string, DrawWinner[]>> {
-  const result = new Map<string, DrawWinner[]>()
+  options: { activeOnly: boolean },
+): Promise<Map<string, AdminDrawWinner[]>> {
+  const result = new Map<string, AdminDrawWinner[]>()
   if (drawIds.length === 0) return result
 
-  const { data: winnerRows, error: winnersError } = await supabase
+  let winnersQuery = supabase
     .from('winners')
-    .select('draw_id, position, participant_id')
+    .select('id, draw_id, position, participant_id, voided_at')
     .in('draw_id', drawIds)
-    .order('position', { ascending: true })
+  if (options.activeOnly) winnersQuery = winnersQuery.is('voided_at', null)
+  const { data: winnerRows, error: winnersError } = await winnersQuery.order('position', { ascending: true })
   if (winnersError) throw new Error(winnersError.message)
 
-  const participantIds = [...new Set((winnerRows ?? []).map((w) => w.participant_id))]
-  const { data: participantRows, error: participantsError } = await supabase
-    .from('participants')
-    .select('id, nrp, name')
-    .in('id', participantIds)
-  if (participantsError) throw new Error(participantsError.message)
+  const rows = (winnerRows ?? []) as {
+    id: string
+    draw_id: string
+    position: number
+    participant_id: string
+    voided_at: string | null
+  }[]
 
+  const participantIds = [...new Set(rows.map((w) => w.participant_id))]
   const participantById = new Map<string, { nrp: string; name: string }>()
-  for (const p of participantRows ?? []) participantById.set(p.id, { nrp: p.nrp, name: p.name })
+  if (participantIds.length > 0) {
+    const { data: participantRows, error: participantsError } = await supabase
+      .from('participants')
+      .select('id, nrp, name')
+      .in('id', participantIds)
+    if (participantsError) throw new Error(participantsError.message)
+    for (const p of participantRows ?? []) participantById.set(p.id, { nrp: p.nrp, name: p.name })
+  }
 
-  for (const w of winnerRows ?? []) {
+  for (const w of rows) {
     const participant = participantById.get(w.participant_id)
     if (!participant) continue
     const list = result.get(w.draw_id) ?? []
-    list.push({ position: w.position, nrp: participant.nrp, name: participant.name })
+    list.push({
+      id: w.id,
+      position: w.position,
+      nrp: participant.nrp,
+      name: participant.name,
+      voided: w.voided_at !== null,
+    })
     result.set(w.draw_id, list)
   }
 
@@ -122,24 +152,33 @@ export async function getPublicWinners(eventId: string): Promise<PublicDraw[]> {
   const drawRows = (draws ?? []) as { id: string; draw_number: number }[]
   if (drawRows.length === 0) return []
 
+  // Hanya pemenang aktif (tidak dihanguskan) yang tampil ke publik.
   const winnersByDraw = await fetchWinnersByDraw(
     supabase,
     drawRows.map((draw) => draw.id),
+    { activeOnly: true },
   )
 
-  return drawRows.map((draw) => ({
-    drawNumber: draw.draw_number,
-    winners: winnersByDraw.get(draw.id) ?? [],
-  }))
+  return drawRows
+    .map((draw) => ({
+      drawNumber: draw.draw_number,
+      winners: (winnersByDraw.get(draw.id) ?? []).map(({ position, nrp, name }) => ({
+        position,
+        nrp,
+        name,
+      })),
+    }))
+    .filter((draw) => draw.winners.length > 0)
 }
 
 export type AdminDraw = {
   id: string
   drawNumber: number
   winnerCount: number
+  activeWinnerCount: number
   createdAt: string
   revealedAt: string | null
-  winners: DrawWinner[]
+  winners: AdminDrawWinner[]
 }
 
 export async function listDraws(eventId: string): Promise<AdminDraw[]> {
@@ -163,16 +202,21 @@ export async function listDraws(eventId: string): Promise<AdminDraw[]> {
   const winnersByDraw = await fetchWinnersByDraw(
     supabase,
     drawRows.map((draw) => draw.id),
+    { activeOnly: false },
   )
 
-  return drawRows.map((draw) => ({
-    id: draw.id,
-    drawNumber: draw.draw_number,
-    winnerCount: draw.winner_count,
-    createdAt: draw.created_at,
-    revealedAt: draw.revealed_at,
-    winners: winnersByDraw.get(draw.id) ?? [],
-  }))
+  return drawRows.map((draw) => {
+    const winners = winnersByDraw.get(draw.id) ?? []
+    return {
+      id: draw.id,
+      drawNumber: draw.draw_number,
+      winnerCount: draw.winner_count,
+      activeWinnerCount: winners.filter((winner) => !winner.voided).length,
+      createdAt: draw.created_at,
+      revealedAt: draw.revealed_at,
+      winners,
+    }
+  })
 }
 
 export const PARTICIPANTS_PAGE_SIZE = 50
@@ -216,27 +260,36 @@ export async function listParticipants(
   const total = count ?? 0
   const ids = partRows.map((p) => p.id)
 
-  const wonBy = new Map<string, number>()
+  const wonBy = new Map<string, { drawNumber: number; voided: boolean }>()
   if (ids.length > 0) {
     const { data: winnerRows, error: winnersError } = await supabase
       .from('winners')
-      .select('participant_id, draws(draw_number)')
+      .select('participant_id, voided_at, draws(draw_number)')
       .in('participant_id', ids)
     if (winnersError) throw new Error(winnersError.message)
     for (const row of winnerRows ?? []) {
       const draw = Array.isArray(row.draws) ? row.draws[0] : row.draws
-      if (draw) wonBy.set(row.participant_id, draw.draw_number)
+      if (draw) {
+        wonBy.set(row.participant_id, {
+          drawNumber: draw.draw_number,
+          voided: row.voided_at !== null,
+        })
+      }
     }
   }
 
   return {
-    rows: partRows.map((p) => ({
-      id: p.id,
-      nrp: p.nrp,
-      name: p.name,
-      createdAt: p.created_at,
-      wonDrawNumber: wonBy.get(p.id) ?? null,
-    })),
+    rows: partRows.map((p) => {
+      const won = wonBy.get(p.id)
+      return {
+        id: p.id,
+        nrp: p.nrp,
+        name: p.name,
+        createdAt: p.created_at,
+        wonDrawNumber: won?.drawNumber ?? null,
+        wonVoided: won?.voided ?? false,
+      }
+    }),
     total,
     page,
     pageSize: PARTICIPANTS_PAGE_SIZE,
@@ -245,21 +298,30 @@ export async function listParticipants(
 
 export async function getEventStats(eventId: string): Promise<EventStats> {
   const supabase = createServerSupabase()
-  const [participantsRes, winnersRes, drawsRes] = await Promise.all([
+  const [participantsRes, winnersRes, totalWinnersRes, drawsRes] = await Promise.all([
     supabase.from('participants').select('*', { count: 'exact', head: true }).eq('event_id', eventId),
+    supabase
+      .from('winners')
+      .select('*', { count: 'exact', head: true })
+      .eq('event_id', eventId)
+      .is('voided_at', null),
     supabase.from('winners').select('*', { count: 'exact', head: true }).eq('event_id', eventId),
     supabase.from('draws').select('*', { count: 'exact', head: true }).eq('event_id', eventId),
   ])
   if (participantsRes.error) throw new Error(participantsRes.error.message)
   if (winnersRes.error) throw new Error(winnersRes.error.message)
+  if (totalWinnersRes.error) throw new Error(totalWinnersRes.error.message)
   if (drawsRes.error) throw new Error(drawsRes.error.message)
 
   const participants = participantsRes.count ?? 0
   const winners = winnersRes.count ?? 0
+  const totalWinners = totalWinnersRes.count ?? 0
   return {
     participants,
     winners,
-    remaining: Math.max(participants - winners, 0),
+    forfeited: Math.max(totalWinners - winners, 0),
+    // Pemenang yang dihanguskan tetap tercatat di winners sehingga tetap tidak bisa ikut undian lagi.
+    remaining: Math.max(participants - totalWinners, 0),
     draws: drawsRes.count ?? 0,
   }
 }

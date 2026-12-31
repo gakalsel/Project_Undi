@@ -225,6 +225,30 @@ describe('check_in', () => {
   })
 })
 
+describe('void pemenang (voided_at)', () => {
+  it('pemenang yang dihanguskan tidak ikut terundi lagi, tapi tetap tercatat di riwayat', async () => {
+    const eventId = await createEvent('void')
+    await addParticipants(eventId, 8)
+    const first = await draw(eventId, 3, randomUUID())
+    const voidedId = first[0].participant_id
+    await db.query(`update winners set voided_at = now() where participant_id = $1`, [voidedId])
+
+    const active = await count(
+      `select count(*)::int as n from winners where event_id = $1 and voided_at is null`,
+      [eventId],
+    )
+    const total = await count(`select count(*)::int as n from winners where event_id = $1`, [eventId])
+    expect(active).toBe(2)
+    expect(total).toBe(3)
+
+    const second = await draw(eventId, 2, randomUUID())
+    for (const row of second) {
+      expect(first.some((f) => f.participant_id === row.participant_id)).toBe(false)
+    }
+    expect(await count(`select count(*)::int as n from participants where event_id = $1`, [eventId])).toBe(8)
+  })
+})
+
 describe('hak akses', () => {
   it('anon tidak bisa membaca tabel maupun memanggil perform_draw', async () => {
     const eventId = await createEvent()

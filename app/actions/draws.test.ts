@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { markDrawRevealedAction } from '@/app/actions/draws'
+import { markDrawRevealedAction, setWinnerVoidedAction } from '@/app/actions/draws'
 import { isAdminSessionValid } from '@/lib/auth'
 import { createServerSupabase } from '@/lib/supabase'
 
@@ -45,6 +45,85 @@ function mockSupabase(draw: DrawRow, updateResult: { error: { message: string } 
 beforeEach(() => {
   vi.clearAllMocks()
   mockIsAdmin.mockResolvedValue(true)
+})
+
+const WINNER_ID = '33333333-3333-4333-8333-333333333333'
+
+function mockWinnerSupabase(winner: { id: string; event_id: string; voided_at: string | null } | null) {
+  const updateSpy = vi.fn()
+  const from = vi.fn((table: string) => {
+    if (table === 'winners') {
+      return {
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: winner, error: null }) }) }),
+        update: (payload: Record<string, unknown>) => {
+          updateSpy(payload)
+          return { eq: async () => ({ error: null }) }
+        },
+      }
+    }
+    if (table === 'events') {
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: { slug: 'uji' }, error: null }),
+          }),
+        }),
+      }
+    }
+    throw new Error(`tabel tak terduga: ${table}`)
+  })
+  mockCreateClient.mockReturnValue({ from } as unknown as ReturnType<typeof createServerSupabase>)
+  return { updateSpy }
+}
+
+describe('setWinnerVoidedAction', () => {
+  it('menghanguskan: mengisi voided_at lalu { ok: true }', async () => {
+    const { updateSpy } = mockWinnerSupabase({ id: WINNER_ID, event_id: EVENT_ID, voided_at: null })
+    await expect(setWinnerVoidedAction(WINNER_ID, true)).resolves.toEqual({ ok: true })
+    expect(updateSpy).toHaveBeenCalledTimes(1)
+    expect(typeof updateSpy.mock.calls[0][0].voided_at).toBe('string')
+  })
+
+  it('idempoten: sudah hangus tidak di-update lagi', async () => {
+    const { updateSpy } = mockWinnerSupabase({
+      id: WINNER_ID,
+      event_id: EVENT_ID,
+      voided_at: '2026-12-31T10:00:00.000Z',
+    })
+    await expect(setWinnerVoidedAction(WINNER_ID, true)).resolves.toEqual({ ok: true })
+    expect(updateSpy).not.toHaveBeenCalled()
+  })
+
+  it('mengaktifkan lagi: voided_at di-set null', async () => {
+    const { updateSpy } = mockWinnerSupabase({
+      id: WINNER_ID,
+      event_id: EVENT_ID,
+      voided_at: '2026-12-31T10:00:00.000Z',
+    })
+    await expect(setWinnerVoidedAction(WINNER_ID, false)).resolves.toEqual({ ok: true })
+    expect(updateSpy).toHaveBeenCalledWith({ voided_at: null })
+  })
+
+  it('pemenang tidak ditemukan atau id tidak valid → error yang jelas', async () => {
+    mockWinnerSupabase(null)
+    await expect(setWinnerVoidedAction(WINNER_ID, true)).resolves.toEqual({
+      ok: false,
+      error: 'Pemenang tidak ditemukan.',
+    })
+    await expect(setWinnerVoidedAction('bukan-uuid', true)).resolves.toEqual({
+      ok: false,
+      error: 'Pemenang tidak ditemukan.',
+    })
+  })
+
+  it('tanpa sesi admin → error sesi tanpa menyentuh DB', async () => {
+    mockIsAdmin.mockResolvedValue(false)
+    await expect(setWinnerVoidedAction(WINNER_ID, true)).resolves.toEqual({
+      ok: false,
+      error: 'Sesi admin berakhir. Silakan masuk lagi.',
+    })
+    expect(mockCreateClient).not.toHaveBeenCalled()
+  })
 })
 
 describe('markDrawRevealedAction', () => {

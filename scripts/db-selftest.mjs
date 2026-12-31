@@ -180,6 +180,46 @@ try {
     !ciMissing.error && ciMissing.data === 'event_not_found' &&
     ciCount === 1)
 
+  // k. void pemenang (voided_at): peserta yang dihanguskan tidak ikut terundi lagi
+  const { data: ev4, error: ev4Err } = await db
+    .from('events')
+    .insert({ name: 'Selftest Void', event_date: '2026-12-31', slug: `selftest4-${suffix}` })
+    .select('id')
+    .single()
+  if (ev4Err) throw ev4Err
+  createdEventIds.push(ev4.id)
+  await db.from('participants').insert([
+    { event_id: ev4.id, nrp: 'V-01', name: 'Void 1' },
+    { event_id: ev4.id, nrp: 'V-02', name: 'Void 2' },
+    { event_id: ev4.id, nrp: 'V-03', name: 'Void 3' },
+  ])
+  const { data: vDraw, error: vDrawErr } = await db.rpc('perform_draw', {
+    p_event_id: ev4.id,
+    p_count: 1,
+    p_request_id: randomUUID(),
+  })
+  if (vDrawErr) throw vDrawErr
+  const voidedParticipantId = vDraw[0].participant_id
+  const { error: voidErr } = await db
+    .from('winners')
+    .update({ voided_at: new Date().toISOString() })
+    .eq('participant_id', voidedParticipantId)
+  const { data: activeWinners, error: activeErr } = await db
+    .from('winners')
+    .select('participant_id')
+    .eq('event_id', ev4.id)
+    .is('voided_at', null)
+  const { data: vReplacement, error: vReplErr } = await db.rpc('perform_draw', {
+    p_event_id: ev4.id,
+    p_count: 1,
+    p_request_id: randomUUID(),
+  })
+  check('k. void: pemenang hangus tidak ikut terundi lagi, pengganti dari sisa kolam', !voidErr &&
+    !activeErr && activeWinners.length === 0 &&
+    !vReplErr && vReplacement.length === 1 &&
+    vReplacement[0].participant_id !== voidedParticipantId &&
+    vReplacement[0].draw_number === 2)
+
   // i (cleanup di finally di bawah)
 } catch (err) {
   failed++

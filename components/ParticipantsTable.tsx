@@ -107,6 +107,10 @@ export function ParticipantsTable({
                       <span className="inline-flex rounded-full border border-zinc-700/80 bg-zinc-800/60 px-2.5 py-0.5 text-xs text-zinc-300">
                         Peserta
                       </span>
+                    ) : participant.wonVoided ? (
+                      <span className="inline-flex rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-xs font-medium text-red-300">
+                        Hangus · Gacha #{participant.wonDrawNumber}
+                      </span>
                     ) : (
                       <span className="inline-flex rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-300">
                         Pemenang Gacha #{participant.wonDrawNumber}

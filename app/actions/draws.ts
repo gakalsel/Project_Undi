@@ -102,6 +102,42 @@ export async function markDrawRevealedAction(drawId: string): Promise<{ ok: bool
   return { ok: true }
 }
 
+/**
+ * Hanguskan kemenangan peserta yang tidak hadir (atau aktifkan lagi bila dibatalkan).
+ * Baris winners TIDAK dihapus — hanya voided_at diisi — sehingga peserta tetap
+ * tercatat di riwayat, tetap tidak bisa ikut undian lagi, dan slotnya bisa diundi ulang.
+ */
+export async function setWinnerVoidedAction(
+  winnerId: string,
+  voided: boolean,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await isAdminSessionValid())) {
+    return { ok: false, error: 'Sesi admin berakhir. Silakan masuk lagi.' }
+  }
+  if (!UUID_PATTERN.test(winnerId)) return { ok: false, error: 'Pemenang tidak ditemukan.' }
+
+  const supabase = createServerSupabase()
+  const { data: winner, error } = await supabase
+    .from('winners')
+    .select('id, event_id, voided_at')
+    .eq('id', winnerId)
+    .maybeSingle()
+  if (error) return { ok: false, error: 'Terjadi kesalahan. Coba lagi.' }
+  if (!winner) return { ok: false, error: 'Pemenang tidak ditemukan.' }
+
+  const alreadyInState = voided ? winner.voided_at !== null : winner.voided_at === null
+  if (!alreadyInState) {
+    const { error: updateError } = await supabase
+      .from('winners')
+      .update({ voided_at: voided ? new Date().toISOString() : null })
+      .eq('id', winnerId)
+    if (updateError) return { ok: false, error: 'Terjadi kesalahan. Coba lagi.' }
+  }
+
+  await revalidateEventPaths(winner.event_id)
+  return { ok: true }
+}
+
 export async function undoLastDrawAction(
   eventId: string,
 ): Promise<{ ok: true; undoneDrawNumber: number } | { ok: false; error: string }> {

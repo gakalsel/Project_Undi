@@ -6,6 +6,7 @@ import { DrawPanel } from '@/components/DrawPanel'
 import { MarkRevealedButton } from '@/components/MarkRevealedButton'
 import { ParticipantsTable } from '@/components/ParticipantsTable'
 import { UndoDrawButton } from '@/components/UndoDrawButton'
+import { VoidWinnerButton } from '@/components/VoidWinnerButton'
 import { formatDrawTime, formatEventDate } from '@/lib/format'
 import { qrDataUrl } from '@/lib/qr'
 import { getEventById, getEventStats, listDraws, listParticipants } from '@/lib/queries'
@@ -117,7 +118,7 @@ export default async function EventDashboardPage({
         </div>
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4 shadow-sm">
           <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">Peserta</p>
           <p className="mt-1 text-3xl font-bold tabular-nums text-white">{stats.participants}</p>
@@ -126,11 +127,21 @@ export default async function EventDashboardPage({
           <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">Pemenang</p>
           <p className="mt-1 text-3xl font-bold tabular-nums text-white">{stats.winners}</p>
         </div>
+        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4 shadow-sm">
+          <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">Hangus</p>
+          <p className="mt-1 text-3xl font-bold tabular-nums text-red-300">{stats.forfeited}</p>
+        </div>
         <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/10 via-zinc-900/80 to-zinc-900 p-4 shadow-sm">
           <p className="text-xs font-medium uppercase tracking-wider text-amber-300/80">Sisa di kolam</p>
           <p className="mt-1 text-3xl font-bold tabular-nums text-amber-300">{stats.remaining}</p>
         </div>
       </section>
+
+      {stats.forfeited > 0 ? (
+        <p className="rounded-xl border border-amber-500/25 bg-amber-500/5 px-4 py-3 text-sm text-amber-200/90">
+          {`Ada ${stats.forfeited} pemenang hangus (tidak hadir). Slotnya bisa diundi ulang: isi jumlah pemenang yang dicari di panel Undian lalu tekan "Mulai Undian".`}
+        </p>
+      ) : null}
 
       <DrawPanel eventId={event.id} remaining={stats.remaining} />
 
@@ -180,7 +191,10 @@ export default async function EventDashboardPage({
                   <div>
                     <h3 className="font-semibold text-white">Gacha #{draw.drawNumber}</h3>
                     <p className="text-xs text-zinc-400">
-                      {formatDrawTime(draw.createdAt)} · {draw.winnerCount} pemenang
+                      {formatDrawTime(draw.createdAt)} · {draw.activeWinnerCount} pemenang
+                      {draw.winners.length - draw.activeWinnerCount > 0
+                        ? ` · ${draw.winners.length - draw.activeWinnerCount} hangus`
+                        : ''}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -197,19 +211,40 @@ export default async function EventDashboardPage({
                     ) : null}
                   </div>
                 </div>
-                <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <ol className="mt-3 grid gap-2 sm:grid-cols-2">
                   {draw.winners.map((winner) => (
                     <li
-                      key={winner.position}
-                      className="flex items-center gap-2.5 rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-3 py-2 text-sm"
+                      key={winner.id}
+                      className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-sm ${
+                        winner.voided
+                          ? 'border-red-500/20 bg-red-950/20'
+                          : 'border-zinc-800/80 bg-zinc-900/60'
+                      }`}
                     >
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-xs font-semibold text-amber-300">
                         {winner.position}
                       </span>
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-white">{winner.name}</p>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`truncate font-medium ${
+                            winner.voided ? 'text-zinc-400 line-through' : 'text-white'
+                          }`}
+                        >
+                          {winner.name}
+                        </p>
                         <p className="truncate font-mono text-xs text-zinc-400">{winner.nrp}</p>
                       </div>
+                      {winner.voided ? (
+                        <span className="shrink-0 rounded-full border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-[10px] font-medium text-red-300">
+                          Hangus
+                        </span>
+                      ) : null}
+                      <VoidWinnerButton
+                        winnerId={winner.id}
+                        name={winner.name}
+                        nrp={winner.nrp}
+                        voided={winner.voided}
+                      />
                     </li>
                   ))}
                 </ol>

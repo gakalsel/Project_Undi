@@ -3,7 +3,7 @@
 - Tanggal: 31 Desember 2026
 - Repo: `https://github.com/gakalsel/Project_Undi` (private, branch `main`)
 - Deploy: Vercel (Next.js) + Supabase (Postgres)
-- Status: menunggu persetujuan
+- Status: disetujui 31 Desember 2026
 
 ## 1. Tujuan & Konteks
 

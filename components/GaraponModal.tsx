@@ -1,19 +1,21 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   markDrawRevealedAction,
   performDrawAction,
   type PerformDrawResult,
 } from '@/app/actions/draws'
 import { Modal } from '@/components/Modal'
+import { GaraponDrum } from '@/components/garapon/GaraponDrum'
+import { WinnerBall, type WinnerBallSize } from '@/components/garapon/WinnerBall'
 import {
   AFTER_EJECT_PAUSE_MS,
   SPIN_DURATION_MS,
   ejectIntervalMs,
   revealIntervalMs,
 } from '@/lib/garapon'
-import { createSoundPlayer, type SoundPlayer } from '@/lib/sound'
+import { createSoundPlayer, loadMuted, saveMuted, type SoundPlayer } from '@/lib/sound'
 import type { DrawWinner } from '@/lib/types'
 
 export type GaraponModalProps = { eventId: string; count: number; onClose: () => void }
@@ -31,6 +33,19 @@ function newRequestId(): string {
   })
 }
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function ballSizeFor(count: number): WinnerBallSize {
+  if (count <= 12) return 'lg'
+  if (count <= 30) return 'md'
+  return 'sm'
+}
+
+const CONFETTI_COLORS = ['#fbbf24', '#f87171', '#34d399', '#60a5fa', '#f472b6', '#fde68a']
+
 export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
   const titleId = useId()
   const [phase, setPhase] = useState<Phase>('ready')
@@ -38,11 +53,17 @@ export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
   const [ejectedCount, setEjectedCount] = useState(0)
   const [revealedCount, setRevealedCount] = useState(0)
   const [error, setError] = useState<ModalError | null>(null)
+  // Popup ini hanya dirender di client (setelah tombol Mulai Undian diklik), jadi
+  // membaca localStorage / matchMedia di initializer aman dari hydration mismatch.
+  const [muted, setMuted] = useState<boolean>(() => loadMuted())
+  const [reduceMotion] = useState<boolean>(() => prefersReducedMotion())
 
   const requestIdRef = useRef<string | null>(null)
   const mountedRef = useRef(true)
+  const mutedRef = useRef(muted)
   const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
   const soundRef = useRef<SoundPlayer | null>(null)
+  const trayRef = useRef<HTMLDivElement>(null)
 
   const sleep = useCallback(
     (ms: number) =>
@@ -68,9 +89,30 @@ export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
     }
   }, [])
 
+  // Untuk jumlah bola besar, gulir otomatis ke bola yang baru terbuka.
+  useEffect(() => {
+    if (count <= 30 || revealedCount === 0) return
+    const tray = trayRef.current
+    const tile = tray?.querySelectorAll<HTMLElement>('[data-testid="ball-tile"]')[revealedCount - 1]
+    if (tile && typeof tile.scrollIntoView === 'function') {
+      tile.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' })
+    }
+  }, [revealedCount, count, reduceMotion])
+
   function getSound(): SoundPlayer {
-    if (!soundRef.current) soundRef.current = createSoundPlayer()
+    if (!soundRef.current) {
+      soundRef.current = createSoundPlayer()
+      soundRef.current.setMuted(mutedRef.current)
+    }
     return soundRef.current
+  }
+
+  function toggleMute() {
+    const next = !mutedRef.current
+    mutedRef.current = next
+    setMuted(next)
+    saveMuted(next)
+    soundRef.current?.setMuted(next)
   }
 
   async function startDraw() {
@@ -78,6 +120,7 @@ export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
 
     const requestId = requestIdRef.current ?? newRequestId()
     requestIdRef.current = requestId
+    const speed = reduceMotion ? 0.25 : 1
 
     setError(null)
     setPhase('spinning')
@@ -104,8 +147,8 @@ export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
       return
     }
 
-    // pastikan total waktu berputar minimal SPIN_DURATION_MS
-    const remainingSpin = Math.max(0, SPIN_DURATION_MS - (Date.now() - startedAt))
+    // pastikan total waktu berputar minimal SPIN_DURATION_MS (x skala reduced-motion)
+    const remainingSpin = Math.max(0, SPIN_DURATION_MS * speed - (Date.now() - startedAt))
     await sleep(remainingSpin)
     if (!mountedRef.current) return
     sound.stopRatchet()
@@ -113,18 +156,18 @@ export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
     setWinners(result.winners)
     setPhase('ejecting')
     for (let i = 1; i <= count; i++) {
-      await sleep(ejectIntervalMs(count))
+      await sleep(ejectIntervalMs(count) * speed)
       if (!mountedRef.current) return
       setEjectedCount(i)
       sound.pop()
     }
 
-    await sleep(AFTER_EJECT_PAUSE_MS)
+    await sleep(AFTER_EJECT_PAUSE_MS * speed)
     if (!mountedRef.current) return
 
     setPhase('revealing')
     for (let i = 1; i <= count; i++) {
-      await sleep(revealIntervalMs(count))
+      await sleep(revealIntervalMs(count) * speed)
       if (!mountedRef.current) return
       setRevealedCount(i)
       sound.ding()
@@ -140,11 +183,22 @@ export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
     sound.fanfare()
   }
 
+  const confetti = useMemo(
+    () =>
+      Array.from({ length: 40 }, (_, i) => ({
+        left: `${(i * 37) % 100}%`,
+        delay: `${((i * 13) % 10) / 10}s`,
+        duration: `${1.8 + ((i * 7) % 10) / 10}s`,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        width: i % 3 === 0 ? '8px' : '6px',
+        height: i % 3 === 0 ? '14px' : '10px',
+      })),
+    [],
+  )
+
   const showBadge = phase !== 'done'
   const gridColumns = `repeat(${Math.min(Math.max(Math.ceil(Math.sqrt(count * 1.6)), 3), 10)}, minmax(0, 1fr))`
-
-  const drumClass =
-    'mx-auto flex h-44 w-44 flex-col items-center justify-center gap-2 rounded-full border-4 border-amber-400 bg-gradient-to-b from-red-600 to-red-800 text-lg font-bold text-amber-200 shadow-[0_0_40px_rgba(251,191,36,0.35)]'
+  const ballSize = ballSizeFor(count)
 
   const statusText: Record<Phase, string> = {
     ready: 'Klik garapon untuk memutar',
@@ -156,9 +210,21 @@ export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
   }
 
   return (
-    <Modal labelledBy={titleId} className="max-w-3xl">
-      <div className="space-y-5 text-center">
-        <div className="space-y-1">
+    <Modal
+      labelledBy={titleId}
+      className="max-w-3xl border-amber-500/40 bg-gradient-to-b from-indigo-950 via-zinc-950 to-red-950/80"
+    >
+      <button
+        type="button"
+        aria-label={muted ? 'Nyalakan suara' : 'Bisukan suara'}
+        onClick={toggleMute}
+        className="absolute right-3 top-3 rounded-full border border-zinc-700 bg-zinc-900/80 px-3 py-1.5 text-sm text-zinc-200 transition hover:border-amber-400 hover:text-amber-300"
+      >
+        <span aria-hidden="true">{muted ? '🔇' : '🔊'}</span>
+      </button>
+
+      <div className="relative space-y-5 text-center">
+        <div className="space-y-1 pt-1">
           <h2 id={titleId} className="text-2xl font-bold text-amber-300">
             Undian Gacha
           </h2>
@@ -194,57 +260,24 @@ export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
           </div>
         ) : (
           <>
-            {phase === 'ready' ? (
-              <button
-                type="button"
-                aria-label="Putar garapon"
-                onClick={() => void startDraw()}
-                className={`${drumClass} transition hover:scale-105`}
-              >
-                <span aria-hidden="true" className="text-4xl">
-                  🎰
-                </span>
-                <span aria-hidden="true">Putar</span>
-              </button>
-            ) : null}
-            {phase === 'spinning' ? (
-              <div aria-hidden="true" className={drumClass}>
-                <span className="text-4xl motion-safe:animate-spin">🎰</span>
-              </div>
-            ) : null}
+            {phase === 'ready' ? <GaraponDrum spinning={false} onSpin={() => void startDraw()} /> : null}
+            {phase === 'spinning' ? <GaraponDrum spinning /> : null}
 
-            <p className="text-sm text-zinc-400">{statusText[phase]}</p>
-            <p data-testid="ball-counter" className="text-sm font-medium text-zinc-300">
+            <p className="text-sm text-zinc-300">{statusText[phase]}</p>
+            <p data-testid="ball-counter" className="text-sm font-medium text-amber-200">
               {`${ejectedCount} / ${count} bola`}
             </p>
 
-            <div data-testid="ball-tray" className="grid gap-2" style={{ gridTemplateColumns: gridColumns }}>
-              {Array.from({ length: ejectedCount }, (_, index) => {
-                const revealed = index < revealedCount
-                const winner = winners[index]
-                return (
-                  <div
-                    key={index}
-                    data-testid="ball-tile"
-                    data-revealed={revealed ? 'true' : 'false'}
-                    className={
-                      revealed
-                        ? 'flex min-h-16 flex-col items-center justify-center rounded-xl border border-amber-400 bg-zinc-950 px-2 py-1.5'
-                        : 'flex min-h-16 items-center justify-center rounded-full border-2 border-amber-300 bg-gradient-to-b from-amber-300 to-amber-500 font-bold text-red-900 shadow'
-                    }
-                  >
-                    {revealed && winner ? (
-                      <>
-                        <span className="text-xs font-semibold text-amber-300">{`#${winner.position}`}</span>
-                        <span className="font-mono text-sm text-zinc-200">{winner.nrp}</span>
-                        <span className="text-sm font-semibold text-white">{winner.name}</span>
-                      </>
-                    ) : (
-                      <span aria-hidden="true">{index + 1}</span>
-                    )}
-                  </div>
-                )
-              })}
+            <div ref={trayRef} data-testid="ball-tray" className="grid gap-2" style={{ gridTemplateColumns: gridColumns }}>
+              {Array.from({ length: ejectedCount }, (_, index) => (
+                <WinnerBall
+                  key={index}
+                  position={index + 1}
+                  winner={winners[index]}
+                  revealed={index < revealedCount}
+                  size={ballSize}
+                />
+              ))}
             </div>
 
             {phase === 'done' ? (
@@ -258,6 +291,25 @@ export function GaraponModal({ eventId, count, onClose }: GaraponModalProps) {
             ) : null}
           </>
         )}
+
+        {phase === 'done' && !reduceMotion ? (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+            {confetti.map((piece, index) => (
+              <span
+                key={index}
+                className="confetti-piece"
+                style={{
+                  left: piece.left,
+                  width: piece.width,
+                  height: piece.height,
+                  backgroundColor: piece.color,
+                  animationDelay: piece.delay,
+                  animationDuration: piece.duration,
+                }}
+              />
+            ))}
+          </div>
+        ) : null}
       </div>
     </Modal>
   )

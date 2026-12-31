@@ -1,36 +1,91 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Project Undi
 
-## Getting Started
+Web undian untuk event tahun baru: panitia membuat event, peserta absen lewat scan QR (isi NRP + nama), lalu panitia menjalankan gacha dengan animasi **garapon** yang bisa mengeluarkan banyak pemenang sekaligus.
 
-First, run the development server:
+## Fitur & Aturan
+
+- **Admin/panitia** (login 1 akun dari env): buat event, lihat QR & poster A4, buka/tutup absen, lihat & hapus peserta, jalankan gacha, batalkan gacha terakhir.
+- **Peserta** (tanpa login): scan QR → buka `/e/<slug>` → isi NRP + nama.
+- **1 NRP = 1 absen per event** (NRP dirapikan: trim + huruf besar, unik per event).
+- **1 orang maksimal menang 1 kali** — pemenang keluar dari kolam undian, tetapi **daftar absen tidak dihapus** (status peserta berubah jadi "Pemenang Gacha #n").
+- **Sekali gacha bisa keluar N pemenang** (1..sisa peserta). Hadiah tidak dicatat di sistem — panitia tentukan di tempat.
+- **Animasi garapon**: popup → klik drum → berputar → bola keluar satu per satu (hitungan `x / N bola`) → bola terbuka otomatis satu per satu kiri→kanan menampilkan NRP + nama → tombol "Selesai".
+- **Anti-spoiler**: pemenang baru tampil di halaman publik setelah garapon selesai membuka semua bola (`revealed_at`).
+- **Aman dari dobel**: klik drum membawa `requestId`; retry setelah koneksi putus mengembalikan gacha yang sama (idempoten), bukan membuat gacha baru.
+- **Aturan popup**: semua popup tidak bisa ditutup dengan klik di luar area popup maupun Esc — hanya lewat tombol tutup/silang. Selama animasi garapon tidak ada tombol tutup.
+- Satu layar: popup garapon tampil di halaman admin yang diproyeksikan dari laptop panitia.
+
+## Stack
+
+- [Next.js](https://nextjs.org) (App Router, TypeScript, Tailwind CSS)
+- [Supabase](https://supabase.com) (Postgres; akses hanya dari server dengan `service_role` key, RLS aktif tanpa policy)
+- Deploy: [Vercel](https://vercel.com)
+
+## Setup Supabase
+
+1. Buat project di [supabase.com](https://supabase.com) (atau pakai yang sudah ada).
+2. Buka **SQL Editor**, tempel seluruh isi `supabase/migrations/0001_init.sql`, lalu jalankan.
+3. Buka **Project Settings → API**, catat:
+   - **Project URL** → `NEXT_PUBLIC_SUPABASE_URL`
+   - **service_role** secret key → `SUPABASE_SERVICE_ROLE_KEY` (jangan pernah dibagikan/diekspos ke browser)
+
+## Environment Variables
+
+Salin `.env.example` menjadi `.env.local` (untuk lokal) dan isi di Vercel:
+
+| Variabel | Keterangan |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Project URL Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | service_role key Supabase (rahasia, hanya server) |
+| `ADMIN_USERNAME` | Username login admin (contoh `admin`) |
+| `ADMIN_PASSWORD` | Password login admin — **ganti sebelum event**, jangan pakai `12345Admin` di produksi |
+| `SESSION_SECRET` | String acak minimal 32 karakter untuk menandatangani cookie sesi admin |
+| `NEXT_PUBLIC_APP_URL` | URL publik aplikasi (mis. `https://project-undi.vercel.app`), dipakai untuk QR & poster |
+
+## Menjalankan Lokal
 
 ```bash
+npm install
+cp .env.example .env.local   # lalu isi nilainya
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka `http://localhost:3000/admin` untuk masuk sebagai admin.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Script
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Script | Fungsi |
+|---|---|
+| `npm run dev` | Jalankan server pengembangan |
+| `npm run build` | Build produksi |
+| `npm run start` | Jalankan hasil build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Cek TypeScript (`tsc --noEmit`) |
+| `npm run test` | Unit & component test (Vitest; termasuk uji SQL dengan PGlite, tanpa database eksternal) |
+| `npm run test:db` | Selftest integrasi terhadap Supabase asli (butuh `.env.local` berisi URL + service_role key, setelah migrasi dijalankan) |
 
-## Learn More
+## Deploy ke Vercel
 
-To learn more about Next.js, take a look at the following resources:
+1. Di dashboard Vercel: **Add New → Project → Import Git Repository** `gakalsel/Project_Undi`.
+2. Tambahkan 6 environment variable di atas (Production & Preview).
+3. Deploy.
+4. Isi `NEXT_PUBLIC_APP_URL` dengan domain produksi (mis. `https://project-undi.vercel.app`), lalu redeploy.
+5. Cek `/admin` (login) dan `/e/<slug>` di domain produksi.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Panduan Panitia
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. **Login** di `/admin` (username + password dari env).
+2. **Buat event**: isi nama, tanggal, lokasi/deskripsi (opsional) → tombol "Buat Event".
+3. **QR & poster**: di dashboard event ada QR absen; tombol **Poster A4** membuka poster siap cetak (Ctrl+P → 1 halaman A4). Pasang QR/poster di lokasi.
+4. **Peserta scan QR** → buka `/e/<slug>` → isi NRP + nama → "Absen". NRP yang sama tidak bisa absen dua kali di event yang sama.
+5. **Mulai undian**: isi "Jumlah pemenang" → "Mulai Undian" → popup garapon muncul → klik drum → bola keluar → bola terbuka otomatis kiri→kanan → "Selesai".
+6. **Riwayat gacha**: tiap gacha tercatat beserta pemenangnya. Tombol **Batalkan gacha terakhir** mengembalikan pemenang gacha terakhir ke kolam (daftar absen tetap utuh).
+7. **Tandai sudah ditampilkan**: gacha yang belum selesai ditampilkan (mis. tab tertutup di tengah animasi) berstatus "Belum ditampilkan" dan bisa ditandai manual agar muncul di halaman publik.
+8. **Tutup absen**: tombol "Tutup Absen" menolak absen baru; "Buka Absen" mengaktifkannya lagi.
+9. Peserta bisa melihat daftar pemenang di tab **Pemenang** pada `/e/<slug>` (hanya gacha yang sudah ditampilkan).
 
-## Deploy on Vercel
+## Catatan Keamanan
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Hanya admin yang login; peserta tidak perlu login. Semua aksi admin memeriksa sesi di server.
+- `SUPABASE_SERVICE_ROLE_KEY` hanya dipakai di server (tidak pernah dikirim ke browser). Tabel memakai RLS tanpa policy; `anon`/`authenticated` tidak punya akses tabel maupun fungsi undian.
+- Ganti `ADMIN_PASSWORD` dan `SESSION_SECRET` sebelum event; keduanya bisa diganti lewat env Vercel tanpa mengubah kode.

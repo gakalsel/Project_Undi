@@ -70,26 +70,17 @@ export async function getEventBySlug(slug: string): Promise<EventRow | null> {
   return (data as EventRow | null) ?? null
 }
 
-export async function getPublicWinners(eventId: string): Promise<PublicDraw[]> {
-  const supabase = createServerSupabase()
-  const { data: draws, error: drawsError } = await supabase
-    .from('draws')
-    .select('id, draw_number')
-    .eq('event_id', eventId)
-    .not('revealed_at', 'is', null)
-    .order('draw_number', { ascending: true })
-  if (drawsError) throw new Error(drawsError.message)
-
-  const drawRows = (draws ?? []) as { id: string; draw_number: number }[]
-  if (drawRows.length === 0) return []
+async function fetchWinnersByDraw(
+  supabase: ReturnType<typeof createServerSupabase>,
+  drawIds: string[],
+): Promise<Map<string, DrawWinner[]>> {
+  const result = new Map<string, DrawWinner[]>()
+  if (drawIds.length === 0) return result
 
   const { data: winnerRows, error: winnersError } = await supabase
     .from('winners')
     .select('draw_id, position, participant_id')
-    .in(
-      'draw_id',
-      drawRows.map((d) => d.id),
-    )
+    .in('draw_id', drawIds)
     .order('position', { ascending: true })
   if (winnersError) throw new Error(winnersError.message)
 
@@ -103,18 +94,86 @@ export async function getPublicWinners(eventId: string): Promise<PublicDraw[]> {
   const participantById = new Map<string, { nrp: string; name: string }>()
   for (const p of participantRows ?? []) participantById.set(p.id, { nrp: p.nrp, name: p.name })
 
-  const winnersByDraw = new Map<string, DrawWinner[]>()
   for (const w of winnerRows ?? []) {
     const participant = participantById.get(w.participant_id)
     if (!participant) continue
-    const list = winnersByDraw.get(w.draw_id) ?? []
+    const list = result.get(w.draw_id) ?? []
     list.push({ position: w.position, nrp: participant.nrp, name: participant.name })
-    winnersByDraw.set(w.draw_id, list)
+    result.set(w.draw_id, list)
   }
+
+  for (const [drawId, list] of result) {
+    result.set(
+      drawId,
+      list.sort((a, b) => a.position - b.position),
+    )
+  }
+  return result
+}
+
+export async function getPublicWinners(eventId: string): Promise<PublicDraw[]> {
+  const supabase = createServerSupabase()
+  const { data: draws, error: drawsError } = await supabase
+    .from('draws')
+    .select('id, draw_number')
+    .eq('event_id', eventId)
+    .not('revealed_at', 'is', null)
+    .order('draw_number', { ascending: true })
+  if (drawsError) throw new Error(drawsError.message)
+
+  const drawRows = (draws ?? []) as { id: string; draw_number: number }[]
+  if (drawRows.length === 0) return []
+
+  const winnersByDraw = await fetchWinnersByDraw(
+    supabase,
+    drawRows.map((draw) => draw.id),
+  )
 
   return drawRows.map((draw) => ({
     drawNumber: draw.draw_number,
-    winners: (winnersByDraw.get(draw.id) ?? []).sort((a, b) => a.position - b.position),
+    winners: winnersByDraw.get(draw.id) ?? [],
+  }))
+}
+
+export type AdminDraw = {
+  id: string
+  drawNumber: number
+  winnerCount: number
+  createdAt: string
+  revealedAt: string | null
+  winners: DrawWinner[]
+}
+
+export async function listDraws(eventId: string): Promise<AdminDraw[]> {
+  const supabase = createServerSupabase()
+  const { data: draws, error: drawsError } = await supabase
+    .from('draws')
+    .select('id, draw_number, winner_count, created_at, revealed_at')
+    .eq('event_id', eventId)
+    .order('draw_number', { ascending: true })
+  if (drawsError) throw new Error(drawsError.message)
+
+  const drawRows = (draws ?? []) as {
+    id: string
+    draw_number: number
+    winner_count: number
+    created_at: string
+    revealed_at: string | null
+  }[]
+  if (drawRows.length === 0) return []
+
+  const winnersByDraw = await fetchWinnersByDraw(
+    supabase,
+    drawRows.map((draw) => draw.id),
+  )
+
+  return drawRows.map((draw) => ({
+    id: draw.id,
+    drawNumber: draw.draw_number,
+    winnerCount: draw.winner_count,
+    createdAt: draw.created_at,
+    revealedAt: draw.revealed_at,
+    winners: winnersByDraw.get(draw.id) ?? [],
   }))
 }
 

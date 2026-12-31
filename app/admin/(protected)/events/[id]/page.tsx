@@ -2,10 +2,12 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { toggleCheckinAction } from '@/app/actions/events'
 import { CopyLinkButton } from '@/components/CopyLinkButton'
+import { MarkRevealedButton } from '@/components/MarkRevealedButton'
 import { ParticipantsTable } from '@/components/ParticipantsTable'
-import { formatEventDate } from '@/lib/format'
+import { UndoDrawButton } from '@/components/UndoDrawButton'
+import { formatDrawTime, formatEventDate } from '@/lib/format'
 import { qrDataUrl } from '@/lib/qr'
-import { getEventById, getEventStats, listParticipants } from '@/lib/queries'
+import { getEventById, getEventStats, listDraws, listParticipants } from '@/lib/queries'
 import { getAppUrl } from '@/lib/url'
 
 export default async function EventDashboardPage({ params }: { params: Promise<{ id: string }> }) {
@@ -13,13 +15,15 @@ export default async function EventDashboardPage({ params }: { params: Promise<{
   const event = await getEventById(id)
   if (!event) notFound()
 
-  const [stats, appUrl, participants] = await Promise.all([
+  const [stats, appUrl, participants, draws] = await Promise.all([
     getEventStats(event.id),
     getAppUrl(),
     listParticipants(event.id),
+    listDraws(event.id),
   ])
   const checkinUrl = `${appUrl}/e/${event.slug}`
   const qr = await qrDataUrl(checkinUrl)
+  const latestDrawNumber = draws.length > 0 ? draws[draws.length - 1].drawNumber : null
 
   return (
     <div className="space-y-8">
@@ -90,6 +94,51 @@ export default async function EventDashboardPage({ params }: { params: Promise<{
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+        <h2 className="mb-4 text-lg font-semibold text-amber-300">Riwayat Gacha</h2>
+        {draws.length === 0 ? (
+          <p className="text-sm text-zinc-400">Belum ada gacha.</p>
+        ) : (
+          <div className="space-y-4">
+            {draws.map((draw) => (
+              <article key={draw.id} className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold text-white">Gacha #{draw.drawNumber}</h3>
+                    <p className="text-xs text-zinc-400">
+                      {formatDrawTime(draw.createdAt)} · {draw.winnerCount} pemenang
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {draw.revealedAt === null ? (
+                      <>
+                        <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-300">
+                          Belum ditampilkan
+                        </span>
+                        <MarkRevealedButton drawId={draw.id} />
+                      </>
+                    ) : null}
+                    {draw.drawNumber === latestDrawNumber ? (
+                      <UndoDrawButton eventId={event.id} drawNumber={draw.drawNumber} />
+                    ) : null}
+                  </div>
+                </div>
+                <ol className="mt-3 space-y-1.5">
+                  {draw.winners.map((winner) => (
+                    <li key={winner.position} className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                      <span className="w-8 shrink-0 text-zinc-500">#{winner.position}</span>
+                      <span className="font-mono text-zinc-300">{winner.nrp}</span>
+                      <span className="text-zinc-600">·</span>
+                      <span className="text-white">{winner.name}</span>
+                    </li>
+                  ))}
+                </ol>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">

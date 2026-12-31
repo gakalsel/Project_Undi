@@ -213,7 +213,7 @@ Detail:
 - **Kecepatan reveal**: N ≤ 12 → 1,2 dtk/bola; N 13–30 → 0,7 dtk/bola; N > 30 → 0,4 dtk/bola.
 - **Hasil sudah tersimpan** saat `performDraw` sukses (tidak menunggu animasi selesai), tetapi **belum tampil ke publik** sampai `markDrawRevealed` dipanggil di fase `done` (atau panitia menekan "Tandai sudah ditampilkan" di riwayat). Kalau tab ditutup di tengah animasi, riwayat admin tetap benar dan draw berstatus "Belum ditampilkan".
 - **Idempotensi & retry**: `requestId` (UUID dari `crypto.randomUUID()`) dibuat sekali saat drum diklik dan disimpan di state modal. Kalau panggilan gagal karena koneksi (bukan error validasi), modal masuk `error` dengan tombol **"Coba lagi"** yang memanggil ulang dengan `requestId` yang sama → server mengembalikan draw yang sudah ada, tidak membuat draw kedua.
-- **Popup tidak bisa ditutup** (tanpa X, Esc, klik backdrop) selama `spinning`, `ejecting`, `revealing`; hanya di `done` atau `error`. Tab lain yang melakukan undo saat animasi berjalan: `markDrawRevealed` tidak error (0 baris), dan setelah modal ditutup halaman di-refresh.
+- **Popup tidak bisa ditutup** (tanpa X, Esc, klik backdrop) selama `spinning`, `ejecting`, `revealing`; di `done` hanya bisa ditutup lewat tombol **"Selesai"**, di `error` hanya lewat tombol **"Tutup"**. Tab lain yang melakukan undo saat animasi berjalan: `markDrawRevealed` tidak error (0 baris), dan setelah modal ditutup halaman di-refresh.
 - **Suara** (Web Audio API, tanpa file): ratchet saat berputar, "pop" tiap bola keluar, "ding" tiap bola terbuka, fanfare di akhir. AudioContext dibuat saat klik drum (kebijakan autoplay browser). Tombol mute disimpan di `localStorage` (`undian:muted`).
 - **`prefers-reduced-motion`**: durasi spin & jeda dipersingkat.
 - **Konkurensi**: dua tab admin tidak bisa menjalankan gacha bersamaan untuk event yang sama (kunci baris di `perform_draw`); permintaan kedua akan melihat sisa kolam terbaru.
@@ -234,7 +234,16 @@ Detail:
 
 Semua akses DB lewat `lib/supabase.ts` (`server-only`, service role key, `persistSession: false`).
 
-### 5.7 Struktur Proyek
+### 5.7 Aturan Umum Popup (wajib untuk semua popup)
+
+Berlaku untuk **semua** popup/modal: popup garapon, dialog konfirmasi (batalkan gacha, hapus peserta), dan popup lain yang ditambahkan nanti.
+
+- Popup **tidak bisa ditutup dengan klik di luar area popup** (backdrop) dan **tidak bisa ditutup dengan tombol Esc**.
+- Popup **hanya bisa ditutup lewat tombol silang (X) atau tombol tutup di dalam popup** (mis. "Batal", "Tutup", "Selesai").
+- Pengecualian: selama animasi garapon berjalan (`spinning`, `ejecting`, `revealing`), tombol tutup/silang tidak ditampilkan sama sekali — tombol baru muncul di fase `done` ("Selesai") atau `error` ("Tutup"/"Coba lagi").
+- Implementasi: satu komponen `Modal` bersama (`components/Modal.tsx`) yang mengabaikan klik backdrop dan Esc; fokus keyboard terkunci di dalam popup.
+
+### 5.8 Struktur Proyek
 
 ```
 app/
@@ -255,7 +264,7 @@ supabase/migrations/0001_init.sql
 docs/superpowers/specs/2026-12-31-project-undian-design.md
 ```
 
-### 5.8 Deployment & Setup
+### 5.9 Deployment & Setup
 
 1. Buat project Supabase → jalankan `supabase/migrations/0001_init.sql` di SQL Editor.
 2. Isi env lokal di `.env.local` (dari `.env.example`).
@@ -275,7 +284,7 @@ docs/superpowers/specs/2026-12-31-project-undian-design.md
 - Halaman `/` redirect ke `/admin`.
 - **Anti-spoiler**: draw tersimpan saat drum diklik tetapi publik baru melihat pemenangnya setelah garapon selesai (`revealed_at` diisi di fase `done`; panitia bisa menandai manual dari riwayat bila tab tertutup).
 - **Idempotensi gacha**: setiap klik drum membawa `requestId` (UUID); retry dengan `requestId` sama mengembalikan draw yang sama, tidak membuat draw baru.
-- **Popup modal tidak bisa ditutup** selama animasi berjalan (hanya di `done`/`error`). Undo dari tab lain saat animasi berjalan tidak membuat error; halaman refresh setelah modal ditutup.
+- **Aturan semua popup**: tidak bisa ditutup dengan klik di luar area popup maupun Esc — hanya lewat tombol silang (X) atau tombol tutup di dalam popup. Selama animasi garapon berjalan tombol tutup tidak ditampilkan (muncul di `done`/`error`). Undo dari tab lain saat animasi berjalan tidak membuat error; halaman refresh setelah modal ditutup.
 - **Batas jumlah pemenang** di UI: 1..sisa peserta (maks 1000 di SQL function); tata letak & kecepatan menyesuaikan jumlah bola (lihat 5.5).
 
 ## 7. Kriteria Selesai (Acceptance)
@@ -288,6 +297,7 @@ docs/superpowers/specs/2026-12-31-project-undian-design.md
 - [ ] Batalkan gacha terakhir mengembalikan pemenang ke kolam; gacha sebelumnya tidak bisa dibatalkan.
 - [ ] Hapus peserta non-pemenang berfungsi; peserta yang sudah menang tidak bisa dihapus.
 - [ ] Halaman publik menampilkan daftar pemenang per gacha, hanya dari draw yang sudah `revealed_at`; draw yang belum ditampilkan muncul sebagai "Belum ditampilkan" di riwayat admin dan bisa ditandai manual.
-- [ ] Retry `performDraw` dengan `requestId` yang sama tidak membuat draw kedua; modal tidak bisa ditutup selama animasi; tombol "Coba lagi" muncul saat error koneksi.
+- [ ] Retry `performDraw` dengan `requestId` yang sama tidak membuat draw kedua; tombol "Coba lagi" muncul saat error koneksi.
+- [ ] Semua popup (garapon, konfirmasi batalkan gacha, konfirmasi hapus peserta) tidak bisa ditutup dengan klik backdrop atau Esc — hanya lewat tombol silang/tombol tutup; selama animasi garapon tidak ada tombol tutup sama sekali.
 - [ ] Popup garapon tetap terbaca untuk N besar (mis. 30–90 bola): grid menyesuaikan dan kecepatan reveal mengikuti tier di 5.5.
 - [ ] Build & deploy Vercel sukses; README memuat langkah setup Supabase + env.

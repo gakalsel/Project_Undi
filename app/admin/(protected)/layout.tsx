@@ -5,8 +5,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   await requireAdmin()
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="border-b border-zinc-800 bg-zinc-900/60">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 print:bg-white print:text-zinc-900">
+      <header className="border-b border-zinc-800 bg-zinc-900/60 print:hidden">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
           <span className="font-semibold text-amber-300">Project Undi — Admin</span>
           <form action={logoutAction}>
@@ -19,7 +19,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </form>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-5xl px-4 py-6 print:max-w-none print:p-0">{children}</main>
     </div>
   )
 }

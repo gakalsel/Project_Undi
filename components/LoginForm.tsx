@@ -1,20 +1,21 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { loginAction, type LoginState } from '@/app/actions/auth'
 
 const initialState: LoginState = {}
 
 export function LoginForm() {
   const [state, formAction, pending] = useActionState(loginAction, initialState)
+  const [showPassword, setShowPassword] = useState(false)
 
   return (
     <form
       action={formAction}
-      className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-xl"
+      className="space-y-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/80 p-6 shadow-2xl backdrop-blur-sm"
     >
       <div>
-        <label htmlFor="username" className="mb-1 block text-sm text-zinc-300">
+        <label htmlFor="username" className="mb-1.5 block text-sm font-medium text-zinc-300">
           Username
         </label>
         <input
@@ -23,31 +24,42 @@ export function LoginForm() {
           type="text"
           autoComplete="username"
           required
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none focus:border-amber-400"
+          placeholder="Masukkan username"
+          className="w-full rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-3.5 py-2.5 text-white placeholder:text-zinc-600 outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20"
         />
       </div>
       <div>
-        <label htmlFor="password" className="mb-1 block text-sm text-zinc-300">
+        <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-zinc-300">
           Password
         </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none focus:border-amber-400"
-        />
+        <div className="relative">
+          <input
+            id="password"
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            required
+            placeholder="••••••••"
+            className="w-full rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-3.5 py-2.5 pr-16 text-white placeholder:text-zinc-600 outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-medium text-zinc-400 transition hover:text-zinc-200"
+          >
+            {showPassword ? 'Sembunyi' : 'Lihat'}
+          </button>
+        </div>
       </div>
       {state.error ? (
-        <p role="alert" className="text-sm text-red-400">
+        <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
           {state.error}
         </p>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-lg bg-amber-400 px-4 py-2 font-semibold text-zinc-950 transition hover:bg-amber-300 disabled:opacity-60"
+        className="w-full rounded-xl bg-amber-400 px-4 py-2.5 font-semibold text-zinc-950 shadow-sm transition hover:bg-amber-300 active:scale-[0.99] disabled:opacity-60"
       >
         {pending ? 'Memeriksa...' : 'Masuk'}
       </button>

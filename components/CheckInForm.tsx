@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { checkInAction, type CheckInResult } from '@/app/actions/checkin'
 
 const inputClass =
-  'w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-white outline-none focus:border-amber-400'
+  'w-full rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-3.5 py-2.5 text-white placeholder:text-zinc-600 outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20'
 
 const MAX_ATTEMPTS = 3
 const RETRY_DELAYS_MS = [400, 800]
@@ -24,19 +24,28 @@ export function CheckInForm({ slug, closed }: { slug: string; closed: boolean })
 
   if (closed) {
     return (
-      <p className="rounded-2xl border border-zinc-700 bg-zinc-900 p-5 text-center text-zinc-300">
-        Absen untuk event ini sudah ditutup.
-      </p>
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-6 text-center">
+        <p className="text-sm text-zinc-300">Absen untuk event ini sudah ditutup.</p>
+      </div>
     )
   }
 
   if (success) {
     return (
-      <div className="space-y-1 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-5 text-center">
-        <p className="text-lg font-semibold text-emerald-300">Absen berhasil!</p>
-        <p className="font-mono text-white">{success.nrp}</p>
-        <p className="text-white">{success.name}</p>
-        <p className="pt-1 text-sm text-zinc-400">Simpan bukti ini. Kamu tidak perlu absen lagi.</p>
+      <div className="space-y-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-6 text-center shadow-lg">
+        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-6 w-6">
+            <path
+              fillRule="evenodd"
+              d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
+              clipRule="evenodd"
+            />
+          </svg>
+        </div>
+        <p className="text-lg font-bold text-emerald-300">Absen berhasil!</p>
+        <p className="font-mono text-sm text-zinc-200">{success.nrp}</p>
+        <p className="text-base font-semibold text-white">{success.name}</p>
+        <p className="pt-1 text-xs text-zinc-400">Simpan bukti ini. Kamu tidak perlu absen lagi.</p>
       </div>
     )
   }
@@ -88,11 +97,11 @@ export function CheckInForm({ slug, closed }: { slug: string; closed: boolean })
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-5"
+      className="space-y-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/80 p-5 shadow-lg"
       noValidate
     >
       <div>
-        <label htmlFor="checkin-nrp" className="mb-1 block text-sm text-zinc-300">
+        <label htmlFor="checkin-nrp" className="mb-1.5 block text-sm font-medium text-zinc-300">
           NRP
         </label>
         <input
@@ -109,7 +118,7 @@ export function CheckInForm({ slug, closed }: { slug: string; closed: boolean })
         />
       </div>
       <div>
-        <label htmlFor="checkin-name" className="mb-1 block text-sm text-zinc-300">
+        <label htmlFor="checkin-name" className="mb-1.5 block text-sm font-medium text-zinc-300">
           Nama
         </label>
         <input
@@ -125,7 +134,7 @@ export function CheckInForm({ slug, closed }: { slug: string; closed: boolean })
         />
       </div>
       {error ? (
-        <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+        <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
           {error}
         </p>
       ) : null}
@@ -137,7 +146,7 @@ export function CheckInForm({ slug, closed }: { slug: string; closed: boolean })
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-lg bg-amber-400 px-4 py-2.5 font-semibold text-zinc-950 transition hover:bg-amber-300 disabled:opacity-60"
+        className="w-full rounded-xl bg-amber-400 px-4 py-2.5 font-semibold text-zinc-950 shadow-sm transition hover:bg-amber-300 active:scale-[0.99] disabled:opacity-60"
       >
         {pending ? (retrying ? 'Mencoba lagi...' : 'Mengirim...') : 'Absen'}
       </button>

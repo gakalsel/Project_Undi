@@ -30,14 +30,29 @@ export default async function PublicEventPage({ params }: { params: Promise<{ sl
   const winners = await getPublicWinners(event.id)
 
   return (
-    <main className="min-h-screen bg-zinc-950 text-zinc-100">
-      <div className="mx-auto max-w-xl space-y-6 px-4 py-8">
-        <header className="space-y-1 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-amber-400">Undian Event</p>
-          <h1 className="text-3xl font-bold text-white">{event.name}</h1>
-          <p className="text-zinc-300">{formatEventDate(event.event_date)}</p>
-          {event.location ? <p className="text-sm text-zinc-400">{event.location}</p> : null}
-          {event.description ? <p className="mt-2 text-sm text-zinc-300">{event.description}</p> : null}
+    <main className="relative min-h-screen overflow-hidden bg-zinc-950 text-zinc-100">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-32 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-amber-500/10 blur-3xl"
+      />
+      <div className="relative mx-auto max-w-xl space-y-6 px-4 py-8">
+        <header className="space-y-2.5 text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-300">
+            Undian Event
+          </div>
+          <h1 className="text-3xl font-bold tracking-tight text-white">{event.name}</h1>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-zinc-300">
+            <span>{formatEventDate(event.event_date)}</span>
+            {event.location ? (
+              <>
+                <span className="text-zinc-600">•</span>
+                <span className="text-zinc-400">{event.location}</span>
+              </>
+            ) : null}
+          </div>
+          {event.description ? (
+            <p className="mx-auto max-w-md pt-0.5 text-sm leading-relaxed text-zinc-400">{event.description}</p>
+          ) : null}
         </header>
 
         <EventTabs slug={event.slug} checkinOpen={event.checkin_open} winners={winners} />

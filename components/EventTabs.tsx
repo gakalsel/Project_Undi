@@ -19,13 +19,19 @@ export function EventTabs({
   const totalWinners = winners.reduce((total, draw) => total + draw.winners.length, 0)
 
   const tabClass = (active: boolean) =>
-    `rounded-lg px-4 py-2 text-sm font-semibold transition ${
-      active ? 'bg-amber-400 text-zinc-950' : 'text-zinc-300 hover:text-white'
+    `rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+      active
+        ? 'bg-amber-400 text-zinc-950 shadow-sm'
+        : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
     }`
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Menu peserta" className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-900 p-1">
+      <div
+        role="tablist"
+        aria-label="Menu peserta"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-800/90 bg-zinc-900/80 p-1.5"
+      >
         <button
           type="button"
           role="tab"
@@ -51,22 +57,27 @@ export function EventTabs({
       ) : (
         <div className="space-y-4">
           {winners.length === 0 ? (
-            <p className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 text-center text-zinc-400">
-              Belum ada pemenang.
-            </p>
+            <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/50 p-6 text-center">
+              <p className="text-sm text-zinc-400">Belum ada pemenang.</p>
+            </div>
           ) : (
             winners.map((draw) => (
-              <section key={draw.drawNumber} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
-                <h2 className="mb-2 font-semibold text-amber-300">
+              <section key={draw.drawNumber} className="rounded-2xl border border-zinc-800/90 bg-zinc-900/80 p-4 shadow-sm">
+                <h2 className="mb-3 font-semibold text-amber-300">
                   {`Gacha #${draw.drawNumber} · ${draw.winners.length} pemenang`}
                 </h2>
-                <ol className="space-y-1.5">
+                <ol className="space-y-2">
                   {draw.winners.map((winner) => (
-                    <li key={winner.position} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                      <span className="w-8 shrink-0 text-zinc-500">{`#${winner.position}`}</span>
-                      <span className="font-mono text-zinc-300">{winner.nrp}</span>
-                      <span className="text-zinc-600">·</span>
-                      <span className="text-white">{winner.name}</span>
+                    <li
+                      key={winner.position}
+                      className="flex items-center gap-2.5 rounded-xl border border-zinc-800/70 bg-zinc-950/60 px-3 py-2 text-sm"
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-xs font-semibold text-amber-300">
+                        {winner.position}
+                      </span>
+                      <span className="font-mono text-xs text-zinc-400">{winner.nrp}</span>
+                      <span className="text-zinc-700">·</span>
+                      <span className="font-medium text-white">{winner.name}</span>
                     </li>
                   ))}
                 </ol>
